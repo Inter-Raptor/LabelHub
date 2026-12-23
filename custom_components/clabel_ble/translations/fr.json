@@ -1,0 +1,14 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {"title":"Choisir une CLABEL","data":{"address":"Imprimante Bluetooth"}},
+      "confirm": {"title":"Ajouter {name}","description":"Confirmer l’ajout de {name} ? Aucune étiquette ne sera imprimée."}
+    },
+    "abort": {
+      "already_configured":"Cette imprimante est déjà configurée.",
+      "no_devices_found":"Aucune nouvelle CT221B détectée. Vérifiez les appareils découverts, allumez l’imprimante et fermez les autres applications Bluetooth."
+    }
+  },
+  "entity":{"button":{"test_label":{"name":"Imprimer Hello World"}}}
+}

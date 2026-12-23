@@ -1,0 +1,66 @@
+print_label:
+  name: Imprimer une étiquette
+  description: Envoie une ligne de texte à une CLABEL CT221B en Bluetooth.
+  fields:
+    text:
+      name: Texte
+      description: 1 à 48 caractères simples. La largeur dépend du rouleau.
+      required: true
+      example: Hello World
+      selector:
+        text:
+    printer:
+      name: Imprimante
+      description: Facultatif si une seule imprimante est chargée.
+      selector:
+        config_entry:
+          integration: clabel_ble
+    prefer_ble:
+      name: Privilégier le BLE local (test BlueZ)
+      description: Utilise temporairement PreferredBearer si disponible. Désactivé par défaut.
+      default: false
+      selector:
+        boolean:
+add_product:
+  name: Ajouter au stock
+  fields:
+    name: {name: Produit, required: true, selector: {text: {}}}
+    place: {name: Identifiant du lieu, required: true, selector: {text: {}}}
+    qty: {name: Quantité, selector: {number: {min: 0.001, max: 100000, mode: box, step: 0.001}}}
+    print_label: {name: Imprimer, selector: {boolean: {}}}
+consume:
+  name: Consommer une quantité
+  fields:
+    id: {name: Identifiant du produit, required: true, selector: {text: {}}}
+    amount: {name: Quantité, selector: {number: {min: 0.001, max: 100000, step: 0.001, mode: box}}}
+restock:
+  name: Réapprovisionner
+move_product:
+  name: Déplacer un produit
+remove_product:
+  name: Sortir du stock
+print_product:
+  name: Imprimer une fiche produit
+print_location:
+  name: Imprimer un emplacement
+print_stock:
+  name: Imprimer un inventaire
+print_template:
+  name: Imprimer un modèle
+  fields:
+    template: {name: Nom du modèle, required: true, selector: {text: {}}}
+    variables: {name: Variables, selector: {object: {}}}
+send_message:
+  name: Envoyer un message familial
+  fields:
+    text: {name: Message, required: true, selector: {text: {multiline: true}}}
+    to: {name: Destinataire, selector: {text: {}}}
+    print_label: {name: Imprimer, selector: {boolean: {}}}
+queue_label:
+  name: Ajouter une étiquette à la file
+  fields:
+    text: {name: Texte, required: true, selector: {text: {multiline: true}}}
+suggest_label:
+  name: Préparer une suggestion d’impression
+  fields:
+    text: {name: Texte, required: true, selector: {text: {multiline: true}}}

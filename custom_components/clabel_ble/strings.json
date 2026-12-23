@@ -1,0 +1,14 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {"title":"Select a CLABEL printer","data":{"address":"Bluetooth printer"}},
+      "confirm": {"title":"Add {name}","description":"Add {name}? No label will be printed."}
+    },
+    "abort": {
+      "already_configured":"Printer already configured.",
+      "no_devices_found":"No new CT221B detected. Check discovered devices, turn on your printer and disconnect other apps."
+    }
+  },
+  "entity":{"button":{"test_label":{"name":"Print Hello World"}}}
+}
