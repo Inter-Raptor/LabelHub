@@ -3,11 +3,24 @@
 **Imprimez depuis Home Assistant, directement en Bluetooth.** Créez une étiquette pour un plat, collez-la sur la boîte et scannez son QR pour retirer une portion du stock.
 
 [![Validation HACS et Hassfest](https://github.com/Inter-Raptor/LabelHub/actions/workflows/validate.yml/badge.svg)](https://github.com/Inter-Raptor/LabelHub/actions/workflows/validate.yml)
-[Guide des 16 cartes](CARTES.md) · [Exemples YAML et Node-RED](EXEMPLES.md) · [Vidéo MP4 de 12 secondes](https://raw.githubusercontent.com/Inter-Raptor/LabelHub/main/docs/LabelHub.mp4)
+[Guide des 19 cartes](CARTES.md) · [Exemples YAML et Node-RED](EXEMPLES.md) · [Vidéo MP4 de 12 secondes](https://raw.githubusercontent.com/Inter-Raptor/LabelHub/main/docs/LabelHub.mp4)
 
 ![Démonstration de LabelHub, de la fiche de stock au sudoku](docs/labelhub.gif)
 
-*Version 0.4.0 bêta · CT221B · Interface de démonstration avec données fictives et Bluetooth simulé. Les QR de démonstration pointent vers une instance locale de test.*
+*Démonstration 0.4.0 bêta · CT221B · Interface de démonstration avec données fictives et Bluetooth simulé. Les QR de démonstration pointent vers une instance locale de test.*
+
+## Nouveautés de la version 0.5.0
+
+![Les deux jeux de lettres et la fiche imprimante en simulation](docs/mots.png)
+
+- **Mots croisés**. Quatre mots de cinq lettres sur une grille de 5 × 5. Les définitions 1 à 3 se lisent horizontalement, la quatrième verticalement.
+- **Mots mêlés**. Quatre mots à retrouver dans un carré de 7 × 7. Les lettres vont vers la droite, le bas et les diagonales descendantes. La correction donne les coordonnées de chaque mot.
+- **Imprimante**. Retrouvez le dernier signal Bluetooth, le rouleau configuré, le compteur d’envois, l’estimation des étiquettes restantes si elle est renseignée et les demandes à vérifier. Les données de la capture sont simulées.
+- **Rouleaux**. Réglages → Rouleaux → Nouveau format propose cinq exemples de dimensions. Vérifiez la taille, le support et l’écart entre les étiquettes avant d’enregistrer le réglage pour votre imprimante.
+
+### Papier pour la CT221B
+
+Le [manuel CT221B, p. 39](https://imagepc.ctaiot.com/global_ctaiot/v2/pdf2/CT221B%20User%20Manual.pdf) annonce une largeur de 25 à 54 mm et une résolution de 203 dpi. LabelHub limite ses graphiques à 50 mm de large. Privilégier des étiquettes thermiques directes prédécoupées avec espace entre les étiquettes. La commande GAP de LabelHub vise ce type de rouleau. Le micrologiciel peut aussi gérer des repères noirs, mais LabelHub ne propose pas de mode dédié à ces repères. La [fiche de dépannage du modèle, question 6](https://m.media-amazon.com/images/I/91zb380rC-L.pdf) exclut le papier continu. Les anciens profils continus sont conservés pour ne pas modifier vos réglages. Pour les courses, utilisez plusieurs étiquettes ou un format plus long.
 
 ## Installation avec HACS
 
@@ -47,7 +60,7 @@ La nouvelle présentation s’applique au panneau et aux cartes. Les raccourcis,
 
 ## Avant de commencer
 
-Le mode texte de la version précédente a imprimé sur une CT221B. Cette version conserve cette action. Les commandes graphiques TSPL BITMAP, les formats personnalisés, la tenue du débit BLE et les rouleaux continus restent à vérifier sur l’imprimante physique. Deux variantes de micrologiciel peuvent se comporter différemment. Tester une seule étiquette avant une série. Cette intégration indépendante ne constitue pas un produit officiel CLABEL.
+Le mode texte de la version précédente a imprimé sur une CT221B. Cette version conserve cette action. Un utilisateur a confirmé l’impression de jeux avec des QR lisibles sur sa CT221B. Les nouveaux jeux de lettres ont été testés sur des images simulées. Deux variantes de micrologiciel peuvent se comporter différemment. Tester une seule étiquette avant une série. Cette intégration indépendante ne constitue pas un produit officiel CLABEL.
 
 ## Installer ou mettre à jour depuis un ZIP
 
@@ -62,10 +75,10 @@ Aucune impression n’est lancée pendant l’ajout de l’intégration. Les dem
 
 ## Défi du jour
 
-1. Dans LabelHub → Réglages, vérifier que l’adresse des QR est accessible au téléphone et que le rouleau de l’imprimante mesure 50 × 30 mm. Les défis acceptent les étiquettes rectangulaires de 50 mm de large et 30 à 160 mm de haut, ou le papier continu de 50 mm avec une longueur de ticket de 30 mm. Le dessin occupe 50 × 30 mm.
+1. Dans LabelHub → Réglages, vérifier que l’adresse des QR est accessible au téléphone et que le rouleau de l’imprimante mesure 50 × 30 mm. Les défis acceptent les étiquettes rectangulaires de 50 mm de large et 30 à 160 mm de haut avec un espace entre les étiquettes. Le dessin occupe 50 × 30 mm.
 2. Ouvrir Défi du jour. Choisir le sudoku 6 × 6, réveiller l’imprimante puis toucher « Imprimer le défi ». Le 9 × 9 a de petites cases. Le QR ouvre la correction avec le compte Home Assistant du téléphone. Le bouton « Voir la solution » fonctionne également sans impression. Le QR contient la date et le type de jeu. Conserver la même adresse Home Assistant pour les anciens QR.
 3. Dans « Rendez-vous du foyer », un administrateur choisit le mode, les jours, l’heure locale de Home Assistant, le jeu et l’imprimante. Enregistrer le programme. Par défaut tout envoi programmé est désactivé. Pour une imprimante qui s’endort, choisir la préparation dans la file et valider à la main après réveil. L’intégration ne réveille pas une imprimante éteinte. La file doit être activée pour le mode avec validation.
-4. Le jeu en alternance suit un cycle calendaire de six jours avec trois questions, deux sudokus et un labyrinthe. Les questions de logique et de calcul utilisent 13 familles avec des nombres variables. La génération est locale et déterministe. Une même date et un même jeu redonnent le même défi avec cette version.
+4. Le jeu en alternance suit un cycle calendaire de huit jours avec deux questions, deux sudokus, deux grilles de mots mêlés, un labyrinthe et une grille de mots croisés. Les questions de logique et de calcul utilisent 13 familles avec des nombres variables. La génération est locale et déterministe. Une même date et un même jeu redonnent le même défi avec cette version.
 
 Un seul programme est partagé par le foyer. Aucun rattrapage à l’enregistrement. Si Home Assistant redémarre dans les 15 minutes suivant l’heure choisie, il peut encore créer le défi du jour. Au-delà, il attend le prochain créneau. Changer ou couper le programme annule le défi automatique encore en attente, sans interrompre une transmission en cours. Les impressions manuelles sont indépendantes. Masquer un onglet personnel laisse le programme actif. Pour l’arrêter, sélectionner Désactivé puis enregistrer, ou couper le module pour le foyer.
 
@@ -87,7 +100,7 @@ Le panneau est réservé par défaut aux administrateurs. Le partage est collect
 
 ## Cartes indépendantes
 
-La version 0.4.0 ajoute 16 cartes spécialisées avec éditeur visuel. Voir [le guide des cartes et les exemples YAML](CARTES.md). Les exemples suivants décrivent la carte générique conservée pour les anciens tableaux de bord.
+La version 0.5.0 propose 19 cartes spécialisées avec éditeur visuel. Voir [le guide des cartes et les exemples YAML](CARTES.md). Les exemples suivants décrivent la carte générique conservée pour les anciens tableaux de bord.
 
 Ajouter une carte manuelle par usage. Le module JavaScript est enregistré par l’intégration.
 
@@ -111,7 +124,7 @@ Noms disponibles : home, stock, messages, shopping, print, devices, studio, qr, 
 - **Stock**. Créer un lieu comme « Congélateur / Tiroir 1 ». Choisir Congélation pour préremplir la date du jour. La DLC d’origine, la DDM et la date cible sont saisies séparément. Le programme ne calcule pas la durée de conservation. Pour 5 sachets, saisir 1 en quantité et 5 fiches. Pour un tiroir de résistances, faire une seule fiche et saisir la quantité réelle. Le QR reste identique lors des mouvements. Le retrait, la consommation et le déplacement demandent confirmation. Une fiche à zéro reste dans Épuisés. L’annulation revient au dernier état des champs, hors photo.
 - **QR**. Choisir une adresse Home Assistant pérenne, accessible par le téléphone, sans jeton ni paramètres. Une modification ultérieure ne redirige pas les anciens QR. Un QR produit contient l’URL et une référence, sans clé d’accès. La connexion à HA reste nécessaire. Ouvrir le lien avec l’appareil photo ou charger une photo via Scanner. Le décodage QR local utilise jsQR en complément du navigateur. Les codes commerciaux nécessitent BarcodeDetector ou la saisie manuelle. L’application retrouve les fiches locales par code. Aucun catalogue externe.
 - **Messages**. Publier ou programmer un mot, une photo ou un dessin. Le lecteur confirme lui-même la lecture. La suppression d’un message ne supprime pas sa demande d’impression. Annuler celle-ci dans File. Les actions Node-RED et les événements permettent un raccordement à Puiko.
-- **Courses**. Utiliser une entité todo de Home Assistant. Cocher uniquement ce qu’il faut imprimer. La sélection ne valide pas les courses. Les rouleaux continus adaptent la longueur par lot dans la limite du profil.
+- **Courses**. Utiliser une entité todo de Home Assistant. Cocher uniquement ce qu’il faut imprimer. La sélection ne valide pas les courses. Sur CT221B, utilisez des étiquettes prédécoupées.
 - **Appareils**. Choisir un appareil proposé par le registre du navigateur. Le QR ouvre le passeport avec ses entités accessibles, son lien HA et son historique d’entretien. Les appareils visibles varient selon les droits.
 - **Studio**. Ouvrir un modèle ou partir de zéro, ajouter un élément, déplacer et redimensionner avec la poignée. Les coordonnées sont en millimètres, la taille typographique maximale en points imprimante. Pour les variables, utiliser {{produit}}, {{date}}, {{heure}} ou {{sensor.mon_capteur}}. Le navigateur propose la valeur de l’état accessible pour une entité. Les actions serveur prennent leurs valeurs dans variables. Ces champs n’exécutent aucun script. Exporter le modèle avant de le remplacer. Les formats ronds peuvent rogner les coins.
 - **Polices**. Trois familles Liberation, avec variantes gras et italique. Pour ajouter une police personnelle, déposer un fichier TTF ou OTF de confiance dans /config/labelhub_fonts/ puis redémarrer. Le fichier local fournit son propre style. Installer séparément les polices si le modèle change de serveur.

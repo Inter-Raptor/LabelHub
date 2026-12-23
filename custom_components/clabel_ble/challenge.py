@@ -8,6 +8,7 @@ from functools import lru_cache
 
 from PIL import Image, ImageDraw
 
+from .words import puzzle
 from .render import block, font, number
 
 TITLES = {
@@ -15,8 +16,10 @@ TITLES = {
     "s": "Sudoku 6 × 6",
     "g": "Sudoku 9 × 9",
     "m": "Labyrinthe",
+    "c": "Mots croisés",
+    "w": "Mots mêlés",
 }
-OPTIONS = ("mix", "q", "s", "g", "m")
+OPTIONS = ("mix", "q", "s", "g", "m", "c", "w")
 START = date(2026, 1, 1)
 
 
@@ -24,7 +27,7 @@ def resolve(day, kind):
     if kind not in OPTIONS:
         raise ValueError("Format de défi inconnu")
     return (
-        ("q", "s", "q", "m", "q", "g")[((day - START).days) % 6]
+        ("q", "s", "w", "m", "c", "g", "q", "w")[((day - START).days) % 8]
         if kind == "mix"
         else kind
     )
@@ -302,7 +305,10 @@ def ticket(day, kind, base, roll, answer=False):
     caption(235, 12, 160, 20, day.strftime("%d/%m/%Y"), 17)
     caption(235, 41, 160, 22, "Correction" if answer else "Voir la solution", 17)
     text = reason = value = ""
-    if kind == "q":
+    if kind in ("c", "w"):
+        sheet, text, value = puzzle(day, kind, answer, link)
+        img.paste(sheet, (0, top))
+    elif kind == "q":
         prompt, value, reason = question(day)
         caption(10, 9, 214, 21, "DÉFI  /  LOGIQUE", 17, "left")
         text = prompt

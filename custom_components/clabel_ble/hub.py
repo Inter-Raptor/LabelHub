@@ -111,6 +111,7 @@ class Hub:
         age = max(0, int(monotonic() - info.time)) if info else None
         return dict(
             title=e.title,
+            busy=e.runtime_data.locked(),
             age=age,
             rssi=info.rssi if info else None,
             seen=age is not None and age < 60,
@@ -840,7 +841,7 @@ async def command(hass, connection, msg):
 async def install(hass):
     hub = Hub(hass)
     await hub.load()
-    url = "/clabel_ble_assets/labelhub.js?v=040"
+    url = "/clabel_ble_assets/labelhub.js?v=050"
     await hass.http.async_register_static_paths(
         [
             StaticPathConfig(

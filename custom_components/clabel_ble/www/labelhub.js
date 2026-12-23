@@ -232,7 +232,7 @@
     async init() {
       this.ready = true;
       this.shadowRoot.innerHTML =
-        '<link rel="stylesheet" href="/clabel_ble_assets/style.css?v=040"><div class="host">Ouverture de LabelHub…</div><dialog></dialog>';
+        '<link rel="stylesheet" href="/clabel_ble_assets/style.css?v=050"><div class="host">Ouverture de LabelHub…</div><dialog></dialog>';
       if (!this.bound) {
         this.bound = true;
         this.shadowRoot.addEventListener("click", (e) => {
@@ -351,7 +351,7 @@
       return this.db.base || location.origin;
     }
     openLink(k, id) {
-      if (k === "defi" && /^[0-9]{8}[qsgm]$/.test(id)) {
+      if (k === "defi" && /^[0-9]{8}[qsgmcw]$/.test(id)) {
         this.page = "daily";
         this.s = {
           day: id.slice(0, 4) + "-" + id.slice(4, 6) + "-" + id.slice(6, 8),
@@ -1065,11 +1065,44 @@
         card("En cours et suggestions", this.jobs(false))
       );
     }
-    printerInfo() {
+    printerInfo(single = false) {
       return (
         map(this.db.devices, (k, v) => {
-          const c = this.db.printers[k] || {};
-          return `<div class="item"><div>${esc(v.title)}<small>${v.age == null ? "Pas de signal" : `${v.rssi} dBm · il y a ${v.age} s`} · ${c.count || 0} envoi${c.count > 1 ? "s" : ""}</small>${c.total ? `<progress max="${c.total}" value="${c.remaining}"></progress> ${c.remaining} / ${c.total}` : ""}</div><span class="pill">${v.seen ? "Détectée" : "Non détectée"}</span></div>`;
+          if (single && this.pid && this.pid !== k) return "";
+          const c = this.db.printers[k] || {},
+            r = this.db.rolls[c.roll || "default"] || this.db.rolls.default,
+            jobs = this.db.jobs.filter((j) => j.printer === k),
+            count = (...keys) =>
+              jobs.filter((j) => keys.includes(j.status)).length,
+            level =
+              v.rssi == null || !v.seen
+                ? 0
+                : v.rssi >= -60
+                  ? 4
+                  : v.rssi >= -72
+                    ? 3
+                    : v.rssi >= -82
+                      ? 2
+                      : 1,
+            age =
+              v.age == null
+                ? "Aucune annonce"
+                : v.age < 60
+                  ? `Il y a ${v.age} s`
+                  : v.age < 3600
+                    ? `Il y a ${Math.floor(v.age / 60)} min`
+                    : date(now() - v.age),
+            metric = (l, x) => `<div><small>${l}</small><b>${esc(x)}</b></div>`;
+          return `<section class="health">
+        <div class="between"><strong>${esc(v.title)}</strong><span class="pill ${v.seen || v.busy ? "" : "warm"}">${v.busy ? "Transmission en cours" : v.seen ? "Détectée" : "Non détectée"}</span></div>
+        <div class="radio"><span aria-hidden="true">${[1, 2, 3, 4].map((i) => `<i class="${i <= level ? "lit" : ""}"></i>`).join("")}</span>${v.rssi == null ? "Signal inconnu" : (v.seen ? "" : "Dernier signal · ") + esc(v.rssi) + " dBm"}<small>${age}</small></div>
+        <div class="readings">${metric("Rouleau configuré", r.width + " × " + r.height + " mm")}${metric("Stock estimé", c.total ? c.remaining + " / " + c.total : "Non renseigné")}
+        ${metric("Dernier envoi", c.last ? date(c.last) : "Aucun")}${metric("Envois via la file", c.count || 0)}
+        ${metric("En attente", count("waiting", "draft"))}${metric("À vérifier", count("review", "failed"))}</div>
+        ${c.total ? `<progress aria-label="Reste estimé" max="${+c.total}" value="${+c.remaining}"></progress>` : ""}
+        <small>BLE local prioritaire · ${c.prefer ? "Oui" : "Non"} · Relance avant envoi · ${c.auto ? "Oui" : "Non"}</small>
+        <small>Le compteur suit la file LabelHub. La sortie papier et le niveau de batterie ne sont pas mesurés.</small>
+        </section>`;
         }) || empty("Aucune CT221B configurée.")
       );
     }
@@ -1195,7 +1228,7 @@
  ${card("Imprimantes", this.printerInfo() + (admin ? map(d.devices, (k, v) => btn("configure:" + k, v.title, "cog-outline")) : ""))}
  ${card("Rouleaux", map(d.rolls, (k, r) => `<div class="item"><div>${esc(r.name)}<small>${r.width} × ${r.height} mm · ${esc(r.shape)}</small></div>${admin ? btn("rollEdit:" + k, "Modifier") : ""}</div>`) + (admin ? btn("rollEdit", "Nouveau format", "plus") : ""))}
  ${card("Cartes Lovelace", sel("card", "Carte", Object.fromEntries(Object.entries(catalog).map(([k, v]) => [k, v[1]])), "stock") + sel("cardFormat", "Format", formats, "normal") + sel("cardTheme", "Thème", themes, "marine") + sel("cardLook", "Finition", looks, "soft") + '<pre id="yaml" class="mono">type: custom:labelhub-stock\nformat: normal\ntheme: marine\nlook: soft</pre><small>Copiez ce YAML dans une carte manuelle ou recherchez LabelHub dans le sélecteur de cartes.</small>')}
- ${card("Sauvegarde", `<p class="hint">Utilisez les sauvegardes complètes Home Assistant pour conserver les données locales. L’export ci-dessous contient les fiches du stock.</p>${btn("export", "Exporter en JSON", "download")}<p><small>LabelHub · 0.4.0 bêta · impression CT221B</small></p>`)}
+ ${card("Sauvegarde", `<p class="hint">Utilisez les sauvegardes complètes Home Assistant pour conserver les données locales. L’export ci-dessous contient les fiches du stock.</p>${btn("export", "Exporter en JSON", "download")}<p><small>LabelHub · 0.5.0 bêta · impression CT221B</small></p>`)}
  </div></div>`
       );
     }
@@ -1418,6 +1451,8 @@
           s: "Sudoku 6 × 6",
           g: "Sudoku 9 × 9",
           m: "Labyrinthe",
+          c: "Mots croisés",
+          w: "Mots mêlés",
         },
         printers = this.pid
           ? names(this.db.devices)
@@ -1442,7 +1477,7 @@
         : "";
       return (
         this.heading("Défi du jour") +
-        `<div class="two"><div>${play}</div><div>${schedule}${card("Sur le papier", '<p>Utilise un rouleau de 50 mm de large. Pour écrire au crayon, commence par le 6 × 6.</p><p class="hint">Scanne le QR avec un téléphone connecté à Home Assistant pour retrouver la correction du jour choisi.</p>')}</div></div>`
+        `<div class="two"><div>${play}</div><div>${schedule}${card("Sur le papier", '<p>Utilise un rouleau de 50 mm de large. Mots croisés et mots mêlés tiennent sur 50 × 30 mm, indices et QR compris.</p><p class="hint">Scanne le QR avec un téléphone connecté à Home Assistant pour retrouver la correction. Les lettres ne portent pas d’accents.</p>')}</div></div>`
       );
     }
     async showDaily() {
@@ -1499,6 +1534,20 @@
             height: (a.h * 100) / r.height + "%",
           });
         }
+      }
+      if (k === "paperPreset" && v) {
+        const [width, height, shape] = v.split("-");
+        for (const [name, value] of Object.entries({
+          width,
+          height,
+          shape,
+          name:
+            shape === "round"
+              ? "Rond Ø " + width + " mm"
+              : width + " × " + height + " mm",
+        }))
+          this.$(`dialog [name="${name}"]`).value = value;
+        return;
       }
       if (k === "printer") {
         this.pid = v;
@@ -2232,7 +2281,21 @@
         const r = d.rolls[k] || {};
         return this.dialog(
           "Format",
-          field("name", "Nom", r.name) +
+          sel(
+            "paperPreset",
+            "Dimensions rapides",
+            {
+              "": "Personnalisées",
+              "50-30-rect": "50 × 30 · Jeux et QR",
+              "40-30-rect": "40 × 30 · Placard",
+              "30-20-rect": "30 × 20 · Petits objets",
+              "50-50-rect": "50 × 50 · Grandes étiquettes",
+              "40-40-round": "Rond Ø 40 · Bocaux",
+            },
+            "",
+          ) +
+            '<p class="hint">CT221B · 203 dpi. Choisir du thermique direct prédécoupé avec espace entre les étiquettes. Vérifier la largeur du support, le diamètre du rouleau et son espacement réel. Le papier continu est déconseillé.</p>' +
+            field("name", "Nom", r.name) +
             sel(
               "shape",
               "Forme",
@@ -2240,7 +2303,12 @@
                 rect: "Rectangle",
                 round: "Ronde",
                 oval: "Ovale",
-                continuous: "Papier continu",
+                ...(r.shape === "continuous"
+                  ? {
+                      continuous:
+                        "Ancien format continu · non pris en charge par la CT221B",
+                    }
+                  : {}),
               },
               r.shape,
             ) +
@@ -2424,11 +2492,22 @@
     s: "Sudoku 6 × 6",
     g: "Sudoku 9 × 9",
     m: "Labyrinthe",
+    c: "Mots croisés",
+    w: "Mots mêlés",
     q: "Question de logique",
   };
   const extras = {
     love: ["messages", "Entre nous", "heart-outline", "rose"],
     sudoku: ["daily", "Sudoku", "grid", "marine", "s"],
+    crossword: ["daily", "Mots croisés", "grid", "marine", "c"],
+    wordsearch: [
+      "daily",
+      "Mots mêlés",
+      "format-letter-case-upper",
+      "forest",
+      "w",
+    ],
+    printer: ["queue", "Imprimante", "printer-outline", "black"],
     maze: ["daily", "Labyrinthe", "routes", "forest", "m"],
     logic: ["daily", "Question du jour", "lightbulb-outline", "plum", "q"],
   };
@@ -2668,6 +2747,10 @@
             ok("ticket", "Imprimer la sélection", "printer");
           break;
         case "queue":
+          if (this.key === "printer") {
+            left = this.printerInfo(true);
+            break;
+          }
           left = this.printerInfo();
           right = `<div class="scroller">${this.jobs(false)}</div>`;
           break;

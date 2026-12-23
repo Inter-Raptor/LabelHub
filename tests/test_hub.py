@@ -212,7 +212,7 @@ class Stock(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(solutions(game, n), 1)
                 self.assertEqual(solutions(full, n), 1)
                 self.assertTrue(all(not x or x == y for x, y in zip(game, full)))
-        for i, k in enumerate("q" * 13 + "sgm"):
+        for i, k in enumerate("q" * 13 + "sgmcw"):
             d = dict(
                 day=(START + hub.timedelta(days=i)).isoformat(),
                 kind=k,

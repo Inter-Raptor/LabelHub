@@ -124,18 +124,18 @@ async def _send(hass, entry, address, device, job):
             age = max(0, int(monotonic() - info.time))
             signal = f"Dernière annonce reçue il y a {age} s, {info.rssi} dBm."
         _LOGGER.warning(
-            "CLABEL 0.4.0 • connexion • %s • %s", detail, signal, exc_info=True
+            "CLABEL 0.5.0 • connexion • %s • %s", detail, signal, exc_info=True
         )
         raise NotSent(
-            f"CLABEL 0.4.0 • Connexion impossible ({detail}). {signal} Aucun envoi."
+            f"CLABEL 0.5.0 • Connexion impossible ({detail}). {signal} Aucun envoi."
         ) from exc
     try:
         async with asyncio.timeout(max(15, len(job) / 120 + 10)):
             await transmit(client, job)
     except Exception as exc:
-        _LOGGER.warning("CLABEL 0.4.0 • transfert interrompu", exc_info=True)
+        _LOGGER.warning("CLABEL 0.5.0 • transfert interrompu", exc_info=True)
         raise HomeAssistantError(
-            f"CLABEL 0.4.0 • Transfert interrompu ({type(exc).__name__} {exc}). "
+            f"CLABEL 0.5.0 • Transfert interrompu ({type(exc).__name__} {exc}). "
             "Vérifiez le papier avant de réessayer."
         ) from exc
     finally:
