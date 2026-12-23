@@ -7,6 +7,9 @@
       "connectable": true
     }
   ],
+  "categories": [
+    "computers_network.printers"
+  ],
   "codeowners": [
     "@Inter-Raptor"
   ],
@@ -23,9 +26,9 @@
   "integration_type": "device",
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/Inter-Raptor/LabelHub/issues",
-  "version": "0.4.0",
   "requirements": [
     "qrcode==8.2",
     "python-barcode==0.16.1"
-  ]
+  ],
+  "version": "0.4.0"
 }

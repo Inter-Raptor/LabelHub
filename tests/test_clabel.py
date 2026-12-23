@@ -179,3 +179,32 @@ class Tests(unittest.IsolatedAsyncioTestCase):
         ):
             await app.async_print(self.hass, self.entry, "Test", True)
         self.client.assert_not_called()
+
+
+class DeviceRegistration(unittest.IsolatedAsyncioTestCase):
+    async def test_printer_entities_share_one_device(self):
+        from custom_components.clabel_ble import binary_sensor, sensor
+
+        entry = SimpleNamespace(unique_id="AA:BB:CC:DD:EE:FF", title="CT221B-1234")
+        entities = []
+        for mod in (button, sensor, binary_sensor):
+            await mod.async_setup_entry(
+                None, entry, lambda rows, *args: entities.extend(rows)
+            )
+        self.assertEqual(len(entities), 8)
+        self.assertEqual(len({e.unique_id for e in entities}), 8)
+        for e in entities:
+            self.assertEqual(
+                e.device_info["identifiers"], {(app.DOMAIN, entry.unique_id)}
+            )
+        self.assertEqual(entities[0].device_info["model"], "CT221B")
+
+    async def test_offline_has_no_device(self):
+        from custom_components.clabel_ble import binary_sensor, sensor
+
+        register = Mock()
+        for mod in (button, sensor, binary_sensor):
+            await mod.async_setup_entry(
+                None, SimpleNamespace(unique_id="offline"), register
+            )
+        register.assert_not_called()

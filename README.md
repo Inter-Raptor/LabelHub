@@ -19,6 +19,18 @@
 
 Le dépôt est proposé en installation personnalisée. Son ajout au catalogue HACS par défaut reste à faire.
 
+## Ajouter une imprimante
+
+Allumer la CT221B, la rapprocher de l’adaptateur Bluetooth et fermer les autres applications qui lui sont connectées. Dans **Paramètres → Appareils et services**, confirmer la découverte ou choisir **Ajouter une intégration → CLABEL BLE · LabelHub** puis sélectionner l’imprimante annoncée. Recommencer pour chaque imprimante. La configuration ne lance aucune impression.
+
+Chaque CT221B ajoutée regroupe huit entités sur sa fiche Home Assistant.
+
+- Un bouton pour imprimer « Hello World » sur demande.
+- Un indicateur de détection récente et six capteurs pour le signal, la dernière détection, le dernier envoi, le compteur d’envois, l’estimation du rouleau et la file.
+- La détection repose sur les annonces Bluetooth. Elle ne confirme ni la sortie du papier ni le niveau de batterie.
+
+Pour les étiquettes d’autres appareils, la carte Appareils utilise ceux qui figurent déjà dans Home Assistant. Associer les équipements Zigbee via ZHA ou Zigbee2MQTT avant d’imprimer leur fiche QR.
+
 ## À découvrir
 
 | [Accueil personnalisable](docs/accueil.png) | [Étiquette de stock avec QR](docs/etiquette.png) |
