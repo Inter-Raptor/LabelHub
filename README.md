@@ -127,3 +127,5 @@ Voir [EXEMPLES.md](EXEMPLES.md) pour le YAML, les événements et les exemples N
 ## Vérification et crédits
 
 Tests Python dans un environnement de développement Home Assistant Core avec Bluetooth, USB, qrcode, python-barcode, Pillow et zxing-cpp (décodage de test). Lancer python -m unittest discover -s tests -v à la racine. Les tests simulent la radio. Bibliothèques tierces embarquées : polices Liberation (SIL Open Font License, voir fonts/LICENSE.txt) et jsQR (Apache 2.0, voir www/jsqr-LICENSE.txt). Les sources du projet sont incluses.
+
+Le code original de LabelHub est distribué sous [licence MIT](LICENSE) © 2026 Inter-Raptor. Les polices Liberation et jsQR conservent leurs licences respectives.
