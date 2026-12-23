@@ -30,5 +30,5 @@
     "qrcode==8.2",
     "python-barcode==0.16.1"
   ],
-  "version": "0.5.0"
+  "version": "0.6.0"
 }

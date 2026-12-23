@@ -124,7 +124,15 @@ class Hub:
             **{
                 k: v
                 for k, v in db.items()
-                if k not in ("prefs", "jobs", "events", "messages")
+                if k
+                not in (
+                    "prefs",
+                    "jobs",
+                    "events",
+                    "messages",
+                    "recent_games",
+                    "game_index",
+                )
             },
             "revision": self.revision(),
             "jobs": [
@@ -179,9 +187,13 @@ class Hub:
                 ticket,
                 date.fromisoformat(d["day"]),
                 d["kind"],
-                origin(self.db["base"] or d["base"]),
+                origin(self.db["base"] or d["base"])
+                if d.get("qr_mode") != "text"
+                else "",
                 ROLL if answer else self.game_roll(d.get("printer")),
                 answer,
+                d.get("qr_mode", "link"),
+                d.get("variant", 0),
             )
         if op == "preview":
             return (await self.hass.async_add_executor_job(render, d))["png"]
@@ -258,7 +270,41 @@ class Hub:
                     if j.get("automatic") and j["status"] in ("draft", "waiting"):
                         j["status"] = "cancelled"
 
-            if op == "daily_settings":
+            if op == "fresh_game":
+                require("daily")
+                d = {**d, "copies": 1, "due": 0}
+                qr_mode = d.get("qr_mode", "text")
+                args = (
+                    ticket,
+                    date.fromisoformat(d["day"]),
+                    d["kind"],
+                    base() if qr_mode == "link" else "",
+                    self.game_roll(d["printer"]),
+                    False,
+                    qr_mode,
+                )
+                default = await self.hass.async_add_executor_job(*args)
+                recent = db.setdefault("recent_games", {}).setdefault(
+                    default["kind"], []
+                )
+                index = db.get("game_index", 0)
+                for _ in range(32):
+                    index = index % 999999 + 1
+                    t = await self.hass.async_add_executor_job(*args, index)
+                    if (
+                        t["signature"] != default["signature"]
+                        and t["signature"] not in recent
+                    ):
+                        break
+                else:
+                    raise ValueError("Aucune grille inédite trouvée. Changez de jeu.")
+                await submit(
+                    t["spec"], t["title"] + " · n° " + str(index), "waiting", "daily"
+                )
+                recent.append(t["signature"])
+                del recent[: -(16 if t["kind"] == "q" else 128)]
+                result["variant"] = db["game_index"] = index
+            elif op == "daily_settings":
                 require("daily")
                 if not admin:
                     raise ValueError("Administrateur requis")
@@ -285,15 +331,18 @@ class Hub:
                         ticket,
                         local.date(),
                         d["kind"],
-                        base(),
+                        base() if d.get("qr_mode") != "text" else "",
                         self.game_roll(d["printer"]),
+                        False,
+                        d.get("qr_mode", "link"),
                     )
                     db["daily"] = dict(
                         mode=mode,
                         days=days,
                         kind=d["kind"],
                         printer=d["printer"],
-                        base=base(),
+                        base=base() if d.get("qr_mode") != "text" else "",
+                        qr_mode=d.get("qr_mode", "link"),
                         time=at.strftime("%H:%M"),
                         minute=at.hour * 60 + at.minute,
                         created=local.strftime("%Y-%m-%dT%H:%M"),
@@ -318,8 +367,12 @@ class Hub:
                         ticket,
                         local.date(),
                         cfg["kind"],
-                        origin(db["base"] or cfg["base"]),
+                        origin(db["base"] or cfg["base"])
+                        if cfg.get("qr_mode") != "text"
+                        else "",
                         self.game_roll(d["printer"]),
+                        False,
+                        cfg.get("qr_mode", "link"),
                     )
                     await submit(
                         t["spec"],
@@ -841,7 +894,7 @@ async def command(hass, connection, msg):
 async def install(hass):
     hub = Hub(hass)
     await hub.load()
-    url = "/clabel_ble_assets/labelhub.js?v=050"
+    url = "/clabel_ble_assets/labelhub.js?v=060"
     await hass.http.async_register_static_paths(
         [
             StaticPathConfig(

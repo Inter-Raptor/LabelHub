@@ -12,8 +12,8 @@ Pour créer une carte en YAML, ouvrir LabelHub → Réglages → Cartes Lovelace
 | stock | Ajout, scan, retrait d’une unité après confirmation, raccourci vers la fiche |
 | messages | Publication, lecture, réponse et impression |
 | love | Carte Entre nous avec trois raccourcis pour composer un petit mot. Le texte reste modifiable avant l’envoi |
-| crossword | Mini mots croisés, définitions et correction |
-| wordsearch | Mots mêlés et emplacements des quatre mots |
+| crossword | Mots croisés 5 × 5 ou 9 × 9, définitions et correction |
+| wordsearch | Mots mêlés et emplacements des quatre ou six mots |
 | printer | Fiche de l’imprimante sélectionnée, signal Bluetooth et file |
 | daily | Défi en alternance, choix de la date, correction et impression |
 | sudoku | Sudoku 6 × 6 par défaut, choix du 9 × 9 |
@@ -38,7 +38,7 @@ Les messages et les petits mots utilisent la même boîte partagée. Le destinat
 - **title** définit le titre. Pour stock et messages, **limit** règle le nombre de lignes visibles de 1 à 20.
 - **printer** sélectionne l’identifiant de l’entrée de l’imprimante. Utiliser l’éditeur pour le sélectionner. En son absence, la préférence du compte s’applique si disponible.
 - Pour chaque stock, choisir l’emplacement dans l’éditeur. Le paramètre **place** attend un identifiant interne. Le filtre ne limite pas les droits de l’utilisateur.
-- **game** accepte mix, q, s, g, m, c, w pour l’alternance, la logique, les sudokus 6 × 6 et 9 × 9, le labyrinthe, les mots croisés ou les mots mêlés. **recipient** préremplit le destinataire des messages. **todo** préremplit une liste de tâches. **text** préremplit un QR ou un texte libre.
+- **game** accepte mix, q, s, g, m, c, w, x, f pour l’alternance, la logique, les sudokus 6 × 6 et 9 × 9, le labyrinthe, les mots croisés 5 × 5, les mots mêlés 7 × 7, les mots croisés 9 × 9 (x) et les mots mêlés 9 × 9 (f). **recipient** préremplit le destinataire des messages. **todo** préremplit une liste de tâches. **text** préremplit un QR ou un texte libre.
 
 Les sections de Home Assistant contrôlent la largeur réellement disponible. Redimensionner la carte ou la section si nécessaire. Une carte haute peut s’allonger selon le nombre d’éléments. Les cartes intégrées ne modifient pas le thème général de Home Assistant.
 

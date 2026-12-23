@@ -9,7 +9,16 @@
 
 *Démonstration 0.4.0 bêta · CT221B · Interface de démonstration avec données fictives et Bluetooth simulé. Les QR de démonstration pointent vers une instance locale de test.*
 
-## Nouveautés de la version 0.5.0
+## Défis 0.6.0 · à la demande et hors ligne
+
+![Cartes 9 × 9 sur étiquettes 50 × 30 mm et imprimante simulée](docs/mots9.png)
+
+- **Mots croisés 9 × 9** avec cinq mots horizontaux et deux verticaux. Les numéros 6 et 7 correspondent aux deux définitions sous la grille.
+- **Mots mêlés 9 × 9** avec six mots. Une réponse comme `SABLE E1-I1` indique les deux extrémités du mot sur le papier.
+- **Imprimer ce défi** ajoute une copie de la grille visible. **Imprimer un autre défi** ajoute une nouvelle variante du jeu sélectionné et l’affiche immédiatement. Le bouton **Défi du jour** revient à la grille du jour sans imprimer. La file mémorise le numéro des variantes. Le générateur écarte la grille de la date choisie et les 128 dernières variantes par format, ou les 16 dernières pour la logique. Des mots individuels peuvent revenir.
+- **Solution en texte** est le choix initial pour les impressions manuelles et les nouveaux programmes. Scannez le QR avec un lecteur acceptant le texte brut, même sans réseau. Les sudokus donnent une ligne par rangée, les mots croisés une réponse par numéro, les labyrinthes les déplacements D, G, H et B. Le lien reste disponible pour la correction illustrée. Les programmes déjà enregistrés conservent leur mode lien tant que vous ne les modifiez pas.
+
+## Formats classiques et imprimante
 
 ![Les deux jeux de lettres et la fiche imprimante en simulation](docs/mots.png)
 
@@ -75,10 +84,10 @@ Aucune impression n’est lancée pendant l’ajout de l’intégration. Les dem
 
 ## Défi du jour
 
-1. Dans LabelHub → Réglages, vérifier que l’adresse des QR est accessible au téléphone et que le rouleau de l’imprimante mesure 50 × 30 mm. Les défis acceptent les étiquettes rectangulaires de 50 mm de large et 30 à 160 mm de haut avec un espace entre les étiquettes. Le dessin occupe 50 × 30 mm.
-2. Ouvrir Défi du jour. Choisir le sudoku 6 × 6, réveiller l’imprimante puis toucher « Imprimer le défi ». Le 9 × 9 a de petites cases. Le QR ouvre la correction avec le compte Home Assistant du téléphone. Le bouton « Voir la solution » fonctionne également sans impression. Le QR contient la date et le type de jeu. Conserver la même adresse Home Assistant pour les anciens QR.
+1. Dans LabelHub → Réglages, vérifier que le rouleau de l’imprimante mesure 50 × 30 mm. Les défis acceptent les étiquettes rectangulaires de 50 mm de large et 30 à 160 mm de haut avec un espace entre les étiquettes. Le dessin occupe 50 × 30 mm.
+2. Ouvrir Défi du jour. Choisir le sudoku 6 × 6, réveiller l’imprimante puis toucher « Imprimer ce défi ». Le 9 × 9 a de petites cases. En mode lien, le QR ouvre la correction avec le compte Home Assistant du téléphone. Le bouton « Voir la solution » fonctionne également sans impression. Le lien contient la date, le jeu et, pour les variantes, leur numéro. Conserver la même adresse Home Assistant pour les anciens QR.
 3. Dans « Rendez-vous du foyer », un administrateur choisit le mode, les jours, l’heure locale de Home Assistant, le jeu et l’imprimante. Enregistrer le programme. Par défaut tout envoi programmé est désactivé. Pour une imprimante qui s’endort, choisir la préparation dans la file et valider à la main après réveil. L’intégration ne réveille pas une imprimante éteinte. La file doit être activée pour le mode avec validation.
-4. Le jeu en alternance suit un cycle calendaire de huit jours avec deux questions, deux sudokus, deux grilles de mots mêlés, un labyrinthe et une grille de mots croisés. Les questions de logique et de calcul utilisent 13 familles avec des nombres variables. La génération est locale et déterministe. Une même date et un même jeu redonnent le même défi avec cette version.
+4. Le jeu en alternance suit un cycle calendaire de huit jours avec une question, deux sudokus, deux grilles de mots mêlés, un labyrinthe et deux grilles de mots croisés. Les questions de logique et de calcul utilisent 13 familles avec des nombres variables. La génération est locale et déterministe. Une même date et un même jeu redonnent le même défi avec cette version.
 
 Un seul programme est partagé par le foyer. Aucun rattrapage à l’enregistrement. Si Home Assistant redémarre dans les 15 minutes suivant l’heure choisie, il peut encore créer le défi du jour. Au-delà, il attend le prochain créneau. Changer ou couper le programme annule le défi automatique encore en attente, sans interrompre une transmission en cours. Les impressions manuelles sont indépendantes. Masquer un onglet personnel laisse le programme actif. Pour l’arrêter, sélectionner Désactivé puis enregistrer, ou couper le module pour le foyer.
 
@@ -100,7 +109,7 @@ Le panneau est réservé par défaut aux administrateurs. Le partage est collect
 
 ## Cartes indépendantes
 
-La version 0.5.0 propose 19 cartes spécialisées avec éditeur visuel. Voir [le guide des cartes et les exemples YAML](CARTES.md). Les exemples suivants décrivent la carte générique conservée pour les anciens tableaux de bord.
+La version 0.6.0 propose 19 cartes spécialisées avec éditeur visuel. Voir [le guide des cartes et les exemples YAML](CARTES.md). Les exemples suivants décrivent la carte générique conservée pour les anciens tableaux de bord.
 
 Ajouter une carte manuelle par usage. Le module JavaScript est enregistré par l’intégration.
 

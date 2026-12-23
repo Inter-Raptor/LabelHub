@@ -2,8 +2,10 @@
 
 import random
 from functools import lru_cache
+
 from PIL import Image, ImageDraw
-from .render import font, block
+
+from .render import block, font
 
 # Five uppercase letters, without accents. Keep definitions short for thermal printing.
 WORDS = dict(
@@ -153,17 +155,31 @@ LINES = tuple(
 )
 
 
+LINES9 = tuple(
+    path(x, y, dx, dy)
+    for dx, dy in DIRECTIONS
+    for x in range(9)
+    for y in range(9)
+    if 0 <= x + 4 * dx < 9 and 0 <= y + 4 * dy < 9
+)
+
+
 @lru_cache(maxsize=60)
-def search(day):
+def search(day, n=7):
+    lines, total = (LINES, 4) if n == 7 else (LINES9, 6)
     rng = random.Random("meles-v1-" + day.isoformat())
     for _ in range(100):
-        targets = rng.sample(list(WORDS), 4)
+        targets = rng.sample(list(WORDS), total)
         tiles = {}
         paths = []
-        for word, (dx, dy) in zip(targets, rng.sample(DIRECTIONS, 4)):
+        for word, (dx, dy) in zip(
+            targets,
+            rng.sample(DIRECTIONS, 4)
+            + [rng.choice(DIRECTIONS) for _ in range(total - 4)],
+        ):
             options = [
                 line
-                for line in LINES
+                for line in lines
                 if line[1] == (line[0][0] + dx, line[0][1] + dy)
                 and all(tiles.get(p, c) == c for c, p in zip(word, line))
             ]
@@ -172,18 +188,45 @@ def search(day):
             line = rng.choice(options)
             paths.append(line)
             tiles.update(zip(line, word))
-        if len(paths) != 4:
+        if len(paths) != total:
             continue
-        for y in range(7):
-            for x in range(7):
+        for y in range(n):
+            for x in range(n):
                 tiles.setdefault((x, y), rng.choice("ABCDEFGHIJKLMNOPQRSTUVWXYZ"))
-        candidates = ["".join(tiles[p] for p in line) for line in LINES]
+        candidates = ["".join(tiles[p] for p in line) for line in lines]
         if all(candidates.count(w) + candidates.count(w[::-1]) == 1 for w in targets):
             return tiles, tuple(targets), tuple(paths)
     raise ValueError("Grille indisponible")
 
 
-def puzzle(day, kind, answer, link):
+STARTS = ((0, 0), (0, 2), (2, 4), (4, 6), (4, 8), (2, 0), (6, 4))
+
+
+@lru_cache(maxsize=60)
+def cross9(day):
+    rng = random.Random("croises9-v1-" + day.isoformat())
+    for _ in range(500):
+        lft, right = rng.sample(list(WORDS), 2)
+        bridges = [
+            w
+            for w in WORDS
+            if w[0] == lft[-1] and w[-1] == right[0] and w not in (lft, right)
+        ]
+        if not bridges:
+            continue
+        bridge = rng.choice(bridges)
+        used = [lft, right, bridge]
+        for ch in (lft[0], lft[2], right[2], right[4]):
+            choices = [w for w in WORDS if w[2] == ch and w not in used]
+            if not choices:
+                break
+            used.append(rng.choice(choices))
+        else:
+            return (*used[3:5], bridge, *used[5:], lft, right)
+    raise ValueError("Grille indisponible")
+
+
+def puzzle(day, kind, answer, link, printed=None):
     im = Image.new("L", (400, 240), 255)
     draw = ImageDraw.Draw(im)
 
@@ -191,16 +234,51 @@ def puzzle(day, kind, answer, link):
         im.paste(block(dict(text=t, size=18, style="Bold", align="left"), w, h), (x, y))
 
     im.paste(block(dict(kind="qr", text=link), 150, 150), (241, 87))
-    label(
-        10,
-        9,
-        205,
-        20,
-        ("MOTS CROISÉS" if kind == "c" else "MOTS MÊLÉS")
-        + "  "
-        + day.strftime("%d/%m"),
-    )
-    if kind == "c":
+    if kind != "x":
+        label(
+            10,
+            5,
+            205,
+            20,
+            ("MOTS CROISÉS" if kind == "c" else "MOTS MÊLÉS")
+            + "  "
+            + (printed or day).strftime("%d/%m"),
+        )
+    if kind == "x":
+        words = cross9(day)
+        cells = {}
+        for i, ((x, y), word) in enumerate(zip(STARTS, words)):
+            cells.update(zip(path(x, y, int(i < 5), int(i >= 5)), word))
+        for (x, y), letter in cells.items():
+            a, b = 9 + x * 21, 6 + y * 21
+            draw.rectangle((a, b, a + 21, b + 21), outline=0, width=2)
+            if answer:
+                draw.text(
+                    (a + 11, b + 11),
+                    letter,
+                    font=font("Sans", "Bold", 16),
+                    anchor="mm",
+                    fill=0,
+                )
+            elif (x, y) in STARTS:
+                draw.text(
+                    (a + 3, b + 2),
+                    str(STARTS.index((x, y)) + 1),
+                    font=font("Sans", "Bold", 10),
+                    fill=0,
+                )
+        clues = [f"{i} {WORDS[w]}" for i, w in enumerate(words, 1)]
+        for i, t in enumerate(clues):
+            if i < 5:
+                label(206, 5 + 16 * i, 188, 16, t)
+            else:
+                label(9, 201 + 16 * (i - 5), 222, 16, t)
+        prompt = (
+            "1 à 5 horizontalement, 6 et 7 verticalement. Sans accents. "
+            + " · ".join(clues)
+        )
+        solution = " · ".join(f"{i} {w}" for i, w in enumerate(words, 1))
+    elif kind == "c":
         col, words = crossword(day)
         for y in range(5):
             for x in range(5):
@@ -233,25 +311,50 @@ def puzzle(day, kind, answer, link):
         )
         solution = " · ".join(f"{i} {w}" for i, w in enumerate(words, 1))
     else:
-        tiles, words, paths = search(day)
+        step = 21 if kind == "f" else 27
+        # Same coordinates as the plain-text answer in the QR.
+        for i in range(9 if kind == "f" else 7):
+            draw.text(
+                (21 + i * step + step // 2, 33),
+                chr(65 + i),
+                font=font("Sans", "Bold", 12),
+                fill=0,
+                anchor="mm",
+            )
+            draw.text(
+                (11, 43 + i * step + step // 2),
+                str(i + 1),
+                font=font("Sans", "Bold", 12),
+                fill=0,
+                anchor="mm",
+            )
+        draw.line((19, 40, 210, 40), fill=0)
+        draw.line((19, 40, 19, 232), fill=0)
+        tiles, words, paths = search(day, 9 if kind == "f" else 7)
         selected = set(p for line in paths for p in line)
         for (x, y), letter in tiles.items():
-            a, b = 10 + 28 * x, 32 + 28 * y
+            a, b = 21 + step * x, 43 + step * y
             marked = answer and (x, y) in selected
             if marked:
-                draw.rectangle((a, b, a + 27, b + 27), fill=0)
+                draw.rectangle((a, b, a + step - 1, b + step - 1), fill=0)
             draw.text(
-                (a + 14, b + 14),
+                (a + step // 2, b + step // 2),
                 letter,
-                font=font("Sans", "Bold", 22),
+                font=font("Sans", "Bold", step - 4),
                 anchor="mm",
                 fill=255 if marked else 0,
             )
         for i, w in enumerate(sorted(words)):
             label(215 + 89 * (i % 2), 10 + 25 * (i // 2), 85, 23, w)
-        label(215, 60, 176, 24, "4 mots à trouver")
+        if kind == "w":
+            label(215, 60, 176, 24, "4 mots à trouver")
         prompt = (
-            "Cherche vers la droite, le bas et les deux diagonales descendantes. "
+            (
+                "Colonnes A à I, lignes 1 à 9. "
+                if kind == "f"
+                else "Colonnes A à G, lignes 1 à 7. "
+            )
+            + "Cherche vers la droite, le bas et les deux diagonales descendantes. "
             + " · ".join(sorted(words))
         )
         solution = " · ".join(

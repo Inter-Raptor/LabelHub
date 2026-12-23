@@ -232,7 +232,7 @@
     async init() {
       this.ready = true;
       this.shadowRoot.innerHTML =
-        '<link rel="stylesheet" href="/clabel_ble_assets/style.css?v=050"><div class="host">Ouverture de LabelHub…</div><dialog></dialog>';
+        '<link rel="stylesheet" href="/clabel_ble_assets/style.css?v=060"><div class="host">Ouverture de LabelHub…</div><dialog></dialog>';
       if (!this.bound) {
         this.bound = true;
         this.shadowRoot.addEventListener("click", (e) => {
@@ -351,11 +351,13 @@
       return this.db.base || location.origin;
     }
     openLink(k, id) {
-      if (k === "defi" && /^[0-9]{8}[qsgmcw]$/.test(id)) {
+      if (k === "defi" && /^[0-9]{8}[qsgmcwxf][0-9]{0,6}$/.test(id)) {
         this.page = "daily";
         this.s = {
           day: id.slice(0, 4) + "-" + id.slice(4, 6) + "-" + id.slice(6, 8),
           kind: id[8],
+          variant: Number(id.slice(9) || 0),
+          qrMode: "link",
           answer: true,
         };
       }
@@ -1228,7 +1230,7 @@
  ${card("Imprimantes", this.printerInfo() + (admin ? map(d.devices, (k, v) => btn("configure:" + k, v.title, "cog-outline")) : ""))}
  ${card("Rouleaux", map(d.rolls, (k, r) => `<div class="item"><div>${esc(r.name)}<small>${r.width} × ${r.height} mm · ${esc(r.shape)}</small></div>${admin ? btn("rollEdit:" + k, "Modifier") : ""}</div>`) + (admin ? btn("rollEdit", "Nouveau format", "plus") : ""))}
  ${card("Cartes Lovelace", sel("card", "Carte", Object.fromEntries(Object.entries(catalog).map(([k, v]) => [k, v[1]])), "stock") + sel("cardFormat", "Format", formats, "normal") + sel("cardTheme", "Thème", themes, "marine") + sel("cardLook", "Finition", looks, "soft") + '<pre id="yaml" class="mono">type: custom:labelhub-stock\nformat: normal\ntheme: marine\nlook: soft</pre><small>Copiez ce YAML dans une carte manuelle ou recherchez LabelHub dans le sélecteur de cartes.</small>')}
- ${card("Sauvegarde", `<p class="hint">Utilisez les sauvegardes complètes Home Assistant pour conserver les données locales. L’export ci-dessous contient les fiches du stock.</p>${btn("export", "Exporter en JSON", "download")}<p><small>LabelHub · 0.5.0 bêta · impression CT221B</small></p>`)}
+ ${card("Sauvegarde", `<p class="hint">Utilisez les sauvegardes complètes Home Assistant pour conserver les données locales. L’export ci-dessous contient les fiches du stock.</p>${btn("export", "Exporter en JSON", "download")}<p><small>LabelHub · 0.6.0 bêta · impression CT221B</small></p>`)}
  </div></div>`
       );
     }
@@ -1451,8 +1453,10 @@
           s: "Sudoku 6 × 6",
           g: "Sudoku 9 × 9",
           m: "Labyrinthe",
-          c: "Mots croisés",
-          w: "Mots mêlés",
+          c: "Mots croisés 5 × 5",
+          x: "Mots croisés 9 × 9",
+          w: "Mots mêlés 7 × 7",
+          f: "Mots mêlés 9 × 9",
         },
         printers = this.pid
           ? names(this.db.devices)
@@ -1460,6 +1464,7 @@
       const play = card(
         "Mon défi",
         `<div class="grid">${sel("gameKind", "Jeu", kinds, s.kind || g.kind || "mix")}${field("gameDate", "Date", s.day || this.db.today, "date")}</div>
+      ${sel("gameQr", "Contenu du QR", qrModes, s.qrMode || "text")}
       <div id="dailyPreview" aria-live="polite">Préparation du défi…</div>
       ${sel("gamePrinter", "Imprimante du défi", printers, this.pid)}`,
       );
@@ -1470,6 +1475,7 @@
       ${sel("gameMode", "Chaque jour sélectionné", { off: "Désactivé", draft: "Préparer dans la file pour validation", waiting: "Imprimer automatiquement" }, g.mode || "off")}
       <div class="grid">${sel("planKind", "Jeu programmé", kinds, g.kind || "mix")}${field("planTime", "Heure locale", g.time || "07:30", "time")}</div>
       <div class="row" style="flex-wrap:wrap">${["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"].map((x, i) => check("dow" + i, x, (g.days || [0, 1, 2, 3, 4, 5, 6]).includes(i))).join("")}</div>
+      ${sel("planQr", "QR du rendez-vous", qrModes, g.qr_mode || (g.kind ? "link" : "text"))}
       ${sel("planPrinter", "Imprimante du foyer", printers, g.printer || this.pid)}
       <p class="hint">Un seul défi programmé par jour. Le premier part au prochain créneau. Modifier le programme annule le défi automatique encore en attente.</p>
       ${ok("planDaily", "Enregistrer le programme", "calendar-check-outline")}`,
@@ -1490,6 +1496,8 @@
       let t;
       try {
         t = await this.api("challenge", {
+          variant: this.s.variant || 0,
+          qr_mode: this.v("gameQr") || "text",
           day: this.v("gameDate"),
           kind: this.v("gameKind"),
           printer,
@@ -1502,17 +1510,27 @@
       }
       if (seq !== this.dailySeq || !n.isConnected) return;
       this.game = { t, printer, answer };
-      n.innerHTML = `<h3>${esc(t.title)}${answer ? " · Correction" : ""}</h3>
+      n.innerHTML = `<h3>${esc(t.title)}${t.variant ? " · n° " + t.variant : ""}${answer ? " · Correction" : ""}</h3>
       <img alt="Étiquette du défi" style="display:block;width:100%;max-width:440px;margin:auto;border:1px solid #9cadb766;border-radius:8px" src="${esc(t.spec.layers[0].src)}">
       <p>${esc(t.prompt)}</p>${answer && t.answer ? `<p><b>${esc(t.answer)}</b> · ${esc(t.why)}</p>` : ""}
-      <div class="actions">${!answer && printer ? ok("gamePrint", "Imprimer le défi", "printer-outline") : ""}${btn("gameAnswer", answer ? "Masquer la solution" : "Voir la solution", "eye-outline")}</div>`;
+      <div class="actions">${!answer && printer ? ok("gamePrint", "Imprimer ce défi", "printer-outline") + btn("gameFresh", "Imprimer un autre défi", "shuffle-variant") : ""}${btn("gameAnswer", answer ? "Masquer la solution" : "Voir la solution", "eye-outline")}${t.variant || this.v("gameDate") !== this.db.today ? btn("gameToday", "Défi du jour", "calendar-today") : ""}</div>`;
     }
     async changed(e) {
-      if (["gameKind", "gameDate", "gamePrinter"].includes(e.target.name)) {
+      if (
+        ["gameKind", "gameDate", "gamePrinter", "gameQr"].includes(
+          e.target.name,
+        )
+      ) {
+        if (["gameKind", "gameDate"].includes(e.target.name))
+          this.s.variant = 0;
+        this.s.qrMode = this.v("gameQr");
         Object.assign(this.s, {
           answer: false,
           kind: this.v("gameKind"),
-          day: this.v("gameDate"),
+          day:
+            this.v("gameDate") === this.db.today && !this.s.variant
+              ? undefined
+              : this.v("gameDate"),
         });
         return this.showDaily();
       }
@@ -1700,6 +1718,42 @@
         p = this.pref,
         ed = this.design,
         i = this.selected ?? 0;
+      if (a === "gameToday") {
+        this.db.today = await this.api("today");
+        this.$('[name="gameDate"]').value = this.db.today;
+        Object.assign(s, { variant: 0, day: undefined, answer: false });
+        return this.showDaily();
+      }
+      if (a === "gameFresh" && this.game && !this.game.answer && !this.busy) {
+        this.busy = true;
+        const day = this.v("gameDate"),
+          kind = this.v("gameKind"),
+          qrMode = this.v("gameQr"),
+          seq = this.dailySeq;
+        try {
+          const r = await this.api("fresh_game", {
+            day,
+            kind,
+            qr_mode: qrMode,
+            printer: this.game.printer,
+            base: this.base,
+          });
+          if (seq === this.dailySeq && this.$("#dailyPreview")) {
+            Object.assign(s, {
+              variant: r.variant,
+              day,
+              kind,
+              qrMode,
+              answer: false,
+            });
+            await this.showDaily();
+          }
+          this.toast("Défi n° " + r.variant + " ajouté à la file");
+        } finally {
+          this.busy = false;
+        }
+        return;
+      }
       if (a === "gameAnswer") {
         s.answer = !s.answer;
         return this.showDaily();
@@ -1727,6 +1781,7 @@
             mode: f.gameMode,
             time: f.planTime,
             kind: f.planKind,
+            qr_mode: f.planQr,
             printer: f.planPrinter,
             days: [0, 1, 2, 3, 4, 5, 6].filter((i) => f["dow" + i]),
             base: this.base,
@@ -2487,13 +2542,19 @@
     ha: "Home Assistant",
   };
   const looks = { soft: "Arrondi", line: "Minimal", frame: "Encadré" };
+  const qrModes = {
+    text: "Solution en texte · hors ligne",
+    link: "Correction dans Home Assistant",
+  };
   const games = {
     mix: "En alternance",
     s: "Sudoku 6 × 6",
     g: "Sudoku 9 × 9",
     m: "Labyrinthe",
-    c: "Mots croisés",
-    w: "Mots mêlés",
+    c: "Mots croisés 5 × 5",
+    x: "Mots croisés 9 × 9",
+    w: "Mots mêlés 7 × 7",
+    f: "Mots mêlés 9 × 9",
     q: "Question de logique",
   };
   const extras = {
@@ -2712,6 +2773,7 @@
           left =
             sel("gameKind", "Jeu", games, this.s.kind || c.game) +
             field("gameDate", "Date", this.s.day || d.today, "date") +
+            sel("gameQr", "Contenu du QR", qrModes, this.s.qrMode || "text") +
             sel(
               "gamePrinter",
               "Imprimante",

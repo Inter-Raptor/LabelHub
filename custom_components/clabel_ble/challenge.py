@@ -5,11 +5,13 @@ import io
 import random
 from datetime import date
 from functools import lru_cache
+from hashlib import sha256
+from itertools import pairwise
 
 from PIL import Image, ImageDraw
 
-from .words import puzzle
 from .render import block, font, number
+from .words import cross9, crossword, puzzle, search
 
 TITLES = {
     "q": "Question du jour",
@@ -17,9 +19,11 @@ TITLES = {
     "g": "Sudoku 9 × 9",
     "m": "Labyrinthe",
     "c": "Mots croisés",
+    "x": "Mots croisés 9 × 9",
+    "f": "Mots mêlés 9 × 9",
     "w": "Mots mêlés",
 }
-OPTIONS = ("mix", "q", "s", "g", "m", "c", "w")
+OPTIONS = ("mix", "q", "s", "g", "m", "c", "w", "x", "f")
 START = date(2026, 1, 1)
 
 
@@ -27,7 +31,7 @@ def resolve(day, kind):
     if kind not in OPTIONS:
         raise ValueError("Format de défi inconnu")
     return (
-        ("q", "s", "w", "m", "c", "g", "q", "w")[((day - START).days) % 8]
+        ("q", "s", "w", "m", "c", "g", "x", "f")[((day - START).days) % 8]
         if kind == "mix"
         else kind
     )
@@ -226,7 +230,7 @@ def grid(day, n, answer):
     return im
 
 
-def maze(day, answer):
+def maze(day, answer, moves=False):
     r = random.Random("maze-v1-" + str(day))
     im = Image.new("L", (219, 219), 0)
     draw = ImageDraw.Draw(im)
@@ -256,6 +260,11 @@ def maze(day, answer):
         )
         visited.add(p)
         path.append(p)
+    if moves:
+        return "".join(
+            {(1, 0): "D", (-1, 0): "G", (0, 1): "B", (0, -1): "H"}[(u - x, v - y)]
+            for (x, y), (u, v) in pairwise(solution)
+        )
     draw.line((0, 10, 10, 10), 255, 15)
     draw.line((208, 208, 218, 208), 255, 15)
     if answer:
@@ -278,9 +287,40 @@ def wrap(text, w, h):
     raise ValueError("Question trop longue")
 
 
-def ticket(day, kind, base, roll, answer=False):
-    """Render a 50 mm wide landscape ticket including its persistent answer link."""
+def solution_text(day, kind):
+    if kind == "q":
+        return "REPONSE : " + question(day)[1]
+    if kind == "m":
+        return "CHEMIN " + maze(day, False, True)
+    if kind in ("x", "c"):
+        words = cross9(day) if kind == "x" else crossword(day)[1]
+        return "\n".join(f"{i} {w}" for i, w in enumerate(words, 1))
+    if kind in ("w", "f"):
+        _, words, paths = search(day, 9 if kind == "f" else 7)
+
+        def point(p):
+            return chr(65 + p[0]) + str(p[1] + 1)
+
+        return "\n".join(
+            f"{word} {point(line[0])}-{point(line[-1])}"
+            for word, line in zip(words, paths)
+        )
+    n = 6 if kind == "s" else 9
+    digits = "".join(map(str, sudoku(day, n)[1]))
+    return "\n".join(digits[i : i + n] for i in range(0, n * n, n))
+
+
+def ticket(day, kind, base, roll, answer=False, qr_mode="link", variant=0):
+    """Keep the original day seed for previously printed tickets."""
+    printed = day
+    variant = number(variant, 0, 999999)
     kind = resolve(day, kind)
+    if variant:
+        day = date.fromordinal(
+            1 + (day.toordinal() - 1 + 8191 * variant) % date.max.toordinal()
+        )
+    if qr_mode not in ("link", "text"):
+        raise ValueError("Mode QR inconnu")
     mm = number(roll["width"], 50, 50)
     mh = number(roll["height"], 30, 160)
     if roll.get("shape") not in ("rect", "continuous"):
@@ -292,7 +332,12 @@ def ticket(day, kind, base, roll, answer=False):
     w, h = 8 * mm, 8 * mh
     img = Image.new("L", (w, h), 255)
     top = (h - 240) // 2
-    link = f"{base}/labelhub?defi={day:%Y%m%d}{kind}"
+    link = (
+        solution_text(day, kind)
+        if qr_mode == "text"
+        else f"{base}/labelhub?defi={printed:%Y%m%d}{kind}"
+        + (str(variant) if variant else "")
+    )
     qr = block({"kind": "qr", "text": link}, 156, 156)
     img.paste(qr, (237, top + 74))
 
@@ -302,11 +347,11 @@ def ticket(day, kind, base, roll, answer=False):
             (x, top + y),
         )
 
-    caption(235, 12, 160, 20, day.strftime("%d/%m/%Y"), 17)
+    caption(235, 12, 160, 20, printed.strftime("%d/%m/%Y"), 17)
     caption(235, 41, 160, 22, "Correction" if answer else "Voir la solution", 17)
     text = reason = value = ""
-    if kind in ("c", "w"):
-        sheet, text, value = puzzle(day, kind, answer, link)
+    if kind in ("c", "w", "x", "f"):
+        sheet, text, value = puzzle(day, kind, answer, link, printed)
         img.paste(sheet, (0, top))
     elif kind == "q":
         prompt, value, reason = question(day)
@@ -324,7 +369,7 @@ def ticket(day, kind, base, roll, answer=False):
             "left",
         )
     elif kind == "m":
-        text = "Entre en haut à gauche et sors en bas à droite."
+        text = "Entre en haut à gauche et sors en bas à droite. D droite, G gauche, H haut, B bas."
         img.paste(maze(day, answer), (9, top + 10))
     else:
         n = 6 if kind == "s" else 9
@@ -355,6 +400,19 @@ def ticket(day, kind, base, roll, answer=False):
         answer=value if answer else "",
         why=reason if answer else "",
         url=link,
+        variant=variant,
+        qr_mode=qr_mode,
+        signature=sha256(
+            text.encode()
+            if kind == "q"
+            else solution_text(day, kind).encode()
+            if kind in ("c", "x")
+            else img.crop(
+                (21, top + 43, 210, top + 232)
+                if kind in ("w", "f")
+                else (9, top + 10, 228, top + 229)
+            ).tobytes()
+        ).hexdigest(),
     )
 
 

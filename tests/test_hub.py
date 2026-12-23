@@ -224,3 +224,46 @@ class Stock(unittest.IsolatedAsyncioTestCase):
             png = render.render(t["spec"])["png"]
             img = Image.open(io.BytesIO(base64.b64decode(png)))
             self.assertEqual(zxingcpp.read_barcode(img.convert("L")).text, a["url"])
+
+    async def test_offline(self):
+        import zxingcpp
+
+        for k in "qxfgscwm":
+            d = dict(kind=k, day="2026-12-24", qr_mode="text", variant=123)
+            t = await self.act("challenge", d)
+            a = await self.act("challenge", dict(d, answer=True))
+            img = Image.open(
+                io.BytesIO(base64.b64decode(render.render(t["spec"])["png"]))
+            )
+            text = zxingcpp.read_barcode(img.convert("L")).text
+            self.assertEqual(text, a["url"])
+            self.assertNotIn("http", text)
+            if k in "xf":
+                for line in text.splitlines():
+                    self.assertIn(line.split()[1 if k == "x" else 0], a["answer"])
+            if k == "g":
+                self.assertEqual(len(text.splitlines()), 9)
+
+    async def test_fresh(self):
+        self.hub.entries = lambda: {"a": None}
+        self.hub.kick = Mock()
+        for k in "xf":
+            d = dict(
+                kind=k,
+                day="2026-12-24",
+                printer="a",
+                base="http://homeassistant.local:8123",
+                qr_mode="link",
+                copies=3,
+            )
+            t = await self.act("challenge", d)
+            seen = {t["signature"]}
+            for i in range(3):
+                r = await self.act("fresh_game", d)
+                self.assertEqual(r["queued"], 1)
+                a = await self.act("challenge", dict(d, variant=r["variant"]))
+                self.assertTrue(a["url"].endswith(k + str(r["variant"])))
+                self.assertNotIn(a["signature"], seen)
+                seen.add(a["signature"])
+                await self.hub.load()
+            self.assertEqual(t, await self.act("challenge", d))
