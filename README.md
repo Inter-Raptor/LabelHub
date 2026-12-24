@@ -9,6 +9,26 @@
 
 *Démonstration 0.4.0 bêta · CT221B · Interface de démonstration avec données fictives et Bluetooth simulé. Les QR de démonstration pointent vers une instance locale de test.*
 
+## Version 0.7.0 · reprendre les impressions
+
+Après la copie de `custom_components/clabel_ble`, redémarrer Home Assistant une fois et actualiser la page. Pour le premier passage à cette version, la file d’une imprimante ayant des demandes déjà dues et encore valides est mise en pause. Les travaux futurs ne déclenchent pas cette protection. La pause est conservée au redémarrage.
+
+1. Ouvrir **File** avec un compte administrateur. **Mettre en pause** laisse finir le transfert en cours. Les envois directs, dont le bouton de test, restent indépendants.
+2. Allumer l’imprimante et vérifier les aperçus. En pause, choisir **Imprimer seulement celle-ci** sur une demande disponible. Le reste de la file reste suspendu. Une demande en échec avant envoi peut aussi être testée tant qu’elle reste valide.
+3. Annuler les doublons éventuels. **Reprendre la file** libère toutes les demandes en attente arrivées à échéance. Les suggestions et les états « Échec avant envoi » ou « À vérifier » ne sont pas relancés en bloc.
+4. Dans **File → Connexion**, cocher **Réessayer les échecs avant envoi jusqu’à expiration** pour attendre le réveil de l’imprimante. Lorsque le signal est absent, LabelHub attend une annonce récente. En cas d’échec de connexion, le délai est commun à toute la file de cette imprimante. **Réessayer maintenant** permet de raccourcir ce délai. La reprise reste tributaire d’une connexion BLE fonctionnelle.
+5. Si un transfert a pu commencer avant une interruption ou un redémarrage, la file se suspend. Vérifier le papier, puis annuler la demande si elle est sortie ou la relancer manuellement. Aucun renvoi automatique de cette demande.
+
+### Choisir le Bluetooth local ou un relais Wi-Fi
+
+Le mode automatique laisse Home Assistant choisir son adaptateur. Le mode local limite les connexions aux adaptateurs du serveur. Choisir un proxy précis impose ce relais, même si le Pi reçoit un signal plus fort. Aucun basculement silencieux en cas de panne. Changer de connexion suspend la file. Le réglage BlueZ concerne les adaptateurs locaux. Le choix manuel utilise deux méthodes internes de habluetooth, susceptibles d’évoluer. En cas d’incompatibilité, revenir au mode automatique.
+
+Pour un ESP32-C3 Super Mini de 4 Mo dédié, utiliser [la configuration ESPHome](esphome/labelhub-c3.yaml). Elle a été compilée avec ESPHome 2026.12.2 et des identifiants fictifs. Aucun essai radio sur le matériel réel.
+
+1. Créer un nouvel appareil dans ESPHome Device Builder. Conserver les valeurs générées pour le chiffrement de l’API et la mise à jour OTA dans les secrets locaux `labelhub_api_key` et `labelhub_ota_password`. Le fichier utilise aussi `wifi_ssid` et `wifi_password`. Ne publier aucun secret.
+2. Copier le YAML dans le nouvel appareil, valider, compiler puis installer en USB. Utiliser un réseau 2,4 GHz accessible depuis Home Assistant. Le relais utilise un seul emplacement de connexion active, partagé avec les autres appareils BLE.
+3. Ajouter le C3 à l’intégration ESPHome. Après sa détection, ouvrir **File → Connexion** et choisir **Proxy · LabelHub C3**. Garder la même imprimante. Tester une seule étiquette avant de reprendre. Le relais ne commande pas l’alimentation.
+
 ## Défis 0.6.0 · à la demande et hors ligne
 
 ![Cartes 9 × 9 sur étiquettes 50 × 30 mm et imprimante simulée](docs/mots9.png)
@@ -109,7 +129,7 @@ Le panneau est réservé par défaut aux administrateurs. Le partage est collect
 
 ## Cartes indépendantes
 
-La version 0.6.0 propose 19 cartes spécialisées avec éditeur visuel. Voir [le guide des cartes et les exemples YAML](CARTES.md). Les exemples suivants décrivent la carte générique conservée pour les anciens tableaux de bord.
+La version 0.7.0 propose 19 cartes spécialisées avec éditeur visuel. Voir [le guide des cartes et les exemples YAML](CARTES.md). Les exemples suivants décrivent la carte générique conservée pour les anciens tableaux de bord.
 
 Ajouter une carte manuelle par usage. Le module JavaScript est enregistré par l’intégration.
 
@@ -139,7 +159,7 @@ Noms disponibles : home, stock, messages, shopping, print, devices, studio, qr, 
 - **Polices**. Trois familles Liberation, avec variantes gras et italique. Pour ajouter une police personnelle, déposer un fichier TTF ou OTF de confiance dans /config/labelhub_fonts/ puis redémarrer. Le fichier local fournit son propre style. Installer séparément les polices si le modèle change de serveur.
 - **Rouleaux**. Réglages → Nouveau format. Largeur logicielle de 20 à 50 mm, hauteur de 10 à 160 mm, grille de 8 points par millimètre. Vérifier les limites du matériel. Le rouleau par défaut fait 50 × 30 mm et suppose 2 mm d’écart, à ajuster. Les commandes SIZE et GAP peuvent modifier le réglage de l’imprimante. Sélectionner le profil approprié avant de changer de support.
 - **Veille**. La détection repose sur les annonces de moins de 60 secondes. Elle ne prouve ni l’alimentation ni l’absence de papier. Les notifications persistantes sont optionnelles et le délai d’absence configurable. Le signal est celui de la dernière annonce. Le maintien éveillé et le réveil matériel ne sont pas implémentés.
-- **File**. Le serveur sérialise par imprimante. Une suggestion attend validation. La relance automatique des erreurs de connexion avant tout envoi est désactivée initialement. Si activée, elle est espacée d’au moins une minute, jusqu’à expiration (24 heures par défaut). Le traitement programmé passe toutes les 30 secondes. Une interruption en cours d’envoi demande une vérification manuelle et ne provoque pas de nouvelle impression automatique. La mention « Envoyé » indique un transfert BLE terminé, sans confirmation mécanique. Le compteur concerne la file LabelHub, hors impressions directes et application constructeur. Un lot bloqué par un module désactivé pourra repartir lors de sa réactivation. Annuler les demandes inutiles avant de le masquer.
+- **File**. Le serveur sérialise par imprimante. Une suggestion attend validation. La relance automatique des erreurs de connexion avant tout envoi est désactivée initialement. Si activée, elle attend successivement 30, 60, 120 puis 240 secondes entre les essais, sauf retour du signal ou reprise manuelle, jusqu’à expiration (24 heures par défaut). Le traitement programmé passe toutes les 30 secondes. Une interruption en cours d’envoi demande une vérification manuelle et ne provoque pas de nouvelle impression automatique. La mention « Envoyé » indique un transfert BLE terminé, sans confirmation mécanique. Le compteur concerne la file LabelHub, hors impressions directes et application constructeur. Un lot bloqué par un module désactivé pourra repartir lors de sa réactivation. Annuler les demandes inutiles avant de le masquer.
 - **Données**. Les données sont locales dans le Store clabel_ble.labelhub. Ne pas éditer directement ce fichier. Prévoir des sauvegardes complètes. L’export JSON du stock inclut lieux et fiches. Le CSV à séparateur point-virgule permet de réimporter des champs courants et ajoute les lignes sans dédoublonnage. Tester sur une ligne. Les noms ou identifiants de lieux doivent correspondre. L’historique vise un usage familial (500 mouvements, 100 messages, 60 travaux terminés après traitement). Les photos multiplient le volume des sauvegardes.
 
 ## Actions et publication

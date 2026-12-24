@@ -39,6 +39,7 @@ from .model import (
 )
 from .protocol import encode
 from .render import find_fonts, number, render
+from .routes import find_path, options
 
 _LOG = logging.getLogger(__name__)
 ACTIVE = ("waiting", "sending", "review", "draft", "failed")
@@ -89,8 +90,17 @@ class Hub:
         self.db = {**initial(), **saved}
         if saved and "daily" not in saved and "daily" not in self.db["modules"]:
             self.db["modules"].append("daily")
+        migrating = not self.db.get("spool_version")
+        self.db["spool_version"] = 1
         for j in self.db["jobs"]:
+            if (
+                migrating
+                and j["status"] == "waiting"
+                and j["due"] <= now() < j["expires"]
+            ):
+                self.db["printers"].setdefault(j["printer"], {})["paused"] = True
             if j["status"] == "sending":
+                self.db["printers"].setdefault(j["printer"], {})["paused"] = True
                 j.update(
                     status="review",
                     error="Redémarrage pendant un envoi. Vérifier le papier.",
@@ -109,11 +119,24 @@ class Hub:
             self.hass, e.unique_id, connectable=True
         )
         age = max(0, int(monotonic() - info.time)) if info else None
+        route = self.db["printers"].get(e.entry_id, {}).get("route", "auto")
+        rssi = info.rssi if info else None
+        if route != "auto":
+            path = find_path(self.hass, e.unique_id, route)
+            rssi = path.advertisement.rssi if path else None
+            if not path:
+                age = None
+            else:
+                stamp = getattr(path.scanner, "discovered_device_timestamps", {}).get(
+                    e.unique_id
+                )
+                if stamp:
+                    age = max(0, int(monotonic() - stamp))
         return dict(
             title=e.title,
             busy=e.runtime_data.locked(),
             age=age,
-            rssi=info.rssi if info else None,
+            rssi=rssi,
             seen=age is not None and age < 60,
         )
 
@@ -171,6 +194,10 @@ class Hub:
             raise ValueError(
                 "Accès réservé aux administrateurs. Activez le partage du foyer."
             )
+        if op == "routes":
+            if not admin:
+                raise ValueError("Administrateur requis")
+            return options(self.hass)
         if op == "signals":
             return {k: self.signal(e) for k, e in self.entries().items()}
         if op == "today":
@@ -259,7 +286,7 @@ class Hub:
                             status=mode,
                             author=user,
                             module=module,
-                            prefer=bool(d.get("prefer_ble", cfg.get("prefer", False))),
+                            prefer_override=d.get("prefer_ble"),
                             **data,
                         )
                     )
@@ -437,10 +464,62 @@ class Hub:
                 ):
                     db["daily"]["mode"] = "off"
                     cancel_daily()
+            elif op == "single":
+                pid = d["printer"]
+                if not admin or pid not in self.entries():
+                    raise ValueError("Imprimante ou droit manquant")
+                if not db["printers"].get(pid, {}).get("paused") or pid in self.workers:
+                    raise ValueError("Suspendez la file et attendez la fin de l’envoi")
+                if not any(
+                    j["id"] == key
+                    and j["printer"] == pid
+                    and j["status"] in ("waiting", "failed")
+                    and j["module"] in mods
+                    and j["due"] <= now() < j["expires"]
+                    for j in db["jobs"]
+                ):
+                    raise ValueError("Demande non disponible. Actualisez la file.")
+                self.workers.add(pid)
+                self.hass.async_create_task(
+                    self.run(pid, self.entries()[pid], single=key)
+                )
+                return {}
+            elif op == "spool":
+                if not admin or key not in self.entries():
+                    raise ValueError("Imprimante ou droit manquant")
+                cfg = db["printers"].setdefault(key, {})
+                action = d["action"]
+                if action in ("resume", "now") and key in self.workers:
+                    raise ValueError("Transmission en cours")
+                if action == "pause":
+                    cfg["paused"] = True
+                elif action in ("resume", "now"):
+                    if action == "now" and cfg.get("paused"):
+                        raise ValueError("File suspendue")
+                    cfg.update(paused=False, retry_at=0, failures=0)
+                else:
+                    raise ValueError("Commande inconnue")
             elif op == "device_settings":
                 if not admin or key not in self.entries():
                     raise ValueError("Imprimante ou droit manquant")
                 cfg = db["printers"].setdefault(key, {})
+                old = cfg.get("route", "auto")
+                route = d.get("route", old)
+                if route != old:
+                    if route not in options(self.hass):
+                        raise ValueError("Connexion indisponible")
+                    if any(
+                        j["printer"] == key and j["status"] == "sending"
+                        for j in db["jobs"]
+                    ):
+                        raise ValueError("Attendez la fin de l’envoi")
+                    cfg.update(
+                        paused=True,
+                        route=route,
+                        routeName=options(self.hass)[route].removeprefix("Proxy · "),
+                        retry_at=0,
+                        failures=0,
+                    )
                 cfg.update(
                     warned=False,
                     prefer=bool(d.get("prefer")),
@@ -671,6 +750,12 @@ class Hub:
                 elif action == "cancel":
                     job["status"] = "cancelled"
                 elif action in ("retry", "copy"):
+                    if action == "retry" and job["status"] not in (
+                        "review",
+                        "failed",
+                        "draft",
+                    ):
+                        raise ValueError("État modifié. Actualisez la file.")
                     require(job["module"])
                     if action == "copy":
                         if len(db["jobs"]) >= 200:
@@ -711,7 +796,12 @@ class Hub:
 
     def kick(self):
         for pid, entry in self.entries().items():
-            if pid in self.workers:
+            cfg = self.db["printers"].get(pid, {})
+            if (
+                pid in self.workers
+                or cfg.get("paused")
+                or cfg.get("retry_at", 0) > now()
+            ):
                 continue
             if any(
                 j["printer"] == pid
@@ -723,17 +813,26 @@ class Hub:
                 self.workers.add(pid)
                 self.hass.async_create_task(self.run(pid, entry))
 
-    async def run(self, pid, entry):
+    async def run(self, pid, entry, single=None):
         try:
             while pid in self.entries():
                 async with self.lock:
                     db = deepcopy(self.db)
+                    cfg = db["printers"].setdefault(pid, {})
+                    if not single and (
+                        cfg.get("paused") or cfg.get("retry_at", 0) > now()
+                    ):
+                        return
                     job = next(
                         (
                             j
                             for j in db["jobs"]
                             if j["printer"] == pid
-                            and j["status"] == "waiting"
+                            and (single is None or single == j["id"])
+                            and (
+                                j["status"] == "waiting"
+                                or (single and j["status"] == "failed")
+                            )
                             and j["due"] <= now()
                             and j["module"] in db["modules"]
                         ),
@@ -745,6 +844,18 @@ class Hub:
                         job["status"] = "expired"
                         await self.commit(db)
                         continue
+                    if entry and entry.runtime_data.locked():
+                        return
+                    if (
+                        not single
+                        and cfg.get("auto")
+                        and self.signal(entry).get("seen") is False
+                    ):
+                        if not cfg.get("offline"):
+                            cfg["offline"] = True
+                            await self.commit(db)
+                        return
+                    cfg["offline"] = False
                     job["status"] = "sending"
                     await self.commit(db)
                 error = ""
@@ -753,7 +864,7 @@ class Hub:
                         self.hass,
                         entry,
                         base64.b64decode(job["payload"]),
-                        job["prefer"],
+                        job.get("prefer_override"),
                     )
                     status = "sent"
                 except NotSent as e:
@@ -770,10 +881,16 @@ class Hub:
                     db = deepcopy(self.db)
                     j = next(j for j in db["jobs"] if j["id"] == job["id"])
                     j.update(status=status, error=error)
-                    if status == "waiting":
-                        j["due"] = now() + 60
+                    c = db["printers"].setdefault(pid, {})
+                    if status in ("waiting", "failed"):
+                        # All jobs share this radio. Back off once for the printer,
+                        # never try the next 20 jobs against an unavailable device.
+                        c["failures"] = min(4, c.get("failures", 0) + 1)
+                        c["retry_at"] = now() + (30, 60, 120, 240)[c["failures"] - 1]
+                    if status == "review":
+                        c["paused"] = True
                     if status == "sent":
-                        c = db["printers"].setdefault(pid, {})
+                        c.update(retry_at=0, failures=0, offline=False)
                         c.update(
                             last=now(),
                             count=c.get("count", 0) + 1,
@@ -799,13 +916,37 @@ class Hub:
                             "clabel_" + pid,
                         )
                     return
-                await asyncio.sleep(1)
+                if db["alerts"]:
+                    persistent_notification.async_dismiss(self.hass, "clabel_" + pid)
+                if single:
+                    return
+                await asyncio.sleep(2)
         finally:
             self.workers.discard(pid)
 
     async def tick(self, _):
         if due(self.db["daily"], dt.now()):
             await self.act("_auto", {}, "ha", "LabelHub", True, internal=True)
+        async with self.lock:
+            db = None
+            for index, j in enumerate(self.db["jobs"]):
+                if j["status"] == "waiting" and j["expires"] <= now():
+                    if db is None:
+                        db = deepcopy(self.db)
+                    db["jobs"][index]["status"] = "expired"
+            for pid, e in self.entries().items():
+                c = self.db["printers"].get(pid, {})
+                if c.get("failures") or c.get("offline"):
+                    offline = self.signal(e).get("seen") is False
+                    if offline != bool(c.get("offline")):
+                        if db is None:
+                            db = deepcopy(self.db)
+                        updated = db["printers"][pid]
+                        updated["offline"] = offline
+                        if not offline:
+                            updated.update(retry_at=0, failures=0)
+            if db is not None:
+                await self.commit(db)
         self.kick()
         for pid, e in self.entries().items():
             info = self.signal(e)
@@ -894,7 +1035,7 @@ async def command(hass, connection, msg):
 async def install(hass):
     hub = Hub(hass)
     await hub.load()
-    url = "/clabel_ble_assets/labelhub.js?v=060"
+    url = "/clabel_ble_assets/labelhub.js?v=070"
     await hass.http.async_register_static_paths(
         [
             StaticPathConfig(

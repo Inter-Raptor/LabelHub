@@ -69,7 +69,10 @@ class Stock(unittest.IsolatedAsyncioTestCase):
         ):
             await self.hub.run("a", None)
         self.assertEqual(self.hub.db["jobs"][0]["status"], "waiting")
-        self.hub.db["jobs"][0]["due"] = 0
+        with patch.object(hub, "send_bytes", AsyncMock()) as blocked:
+            await self.hub.run("a", None)
+            blocked.assert_not_awaited()
+        await self.act("spool", {"id": "a", "action": "now"})
         with patch.object(
             hub, "send_bytes", AsyncMock(side_effect=app.HomeAssistantError("cut"))
         ):
@@ -267,3 +270,90 @@ class Stock(unittest.IsolatedAsyncioTestCase):
                 seen.add(a["signature"])
                 await self.hub.load()
             self.assertEqual(t, await self.act("challenge", d))
+
+    async def test_printer_cooldown_and_single(self):
+        self.hub.entries = lambda: {"a": None}
+        self.hub.kick = Mock()
+        self.hub.signal = lambda e: {"seen": False}
+        self.hub.db["alerts"] = False
+        self.hub.db["printers"] = {"a": {"auto": True}}
+        await self.act("enqueue", dict(text="abc", copies=3))
+        with patch.object(hub, "send_bytes", AsyncMock()) as send:
+            await self.hub.run("a", None)
+            send.assert_not_awaited()
+            self.hub.signal = lambda e: {"seen": True}
+            send.side_effect = app.NotSent("offline")
+            await self.hub.run("a", None)
+            await self.hub.run("a", None)
+            self.assertEqual(send.await_count, 1)
+            self.assertTrue(all(j["status"] == "waiting" for j in self.hub.db["jobs"]))
+            await self.act("spool", dict(id="a", action="pause"))
+            await self.hub.load()
+            send.side_effect = None
+            await self.hub.run("a", None)
+            self.assertEqual(send.await_count, 1)
+            key = self.hub.db["jobs"][1]["id"]
+            await self.act("single", dict(id=key, printer="a"))
+            await self.hass.async_block_till_done()
+            self.assertEqual(
+                [j["status"] for j in self.hub.db["jobs"]],
+                ["waiting", "sent", "waiting"],
+            )
+            self.assertTrue(self.hub.db["printers"]["a"]["paused"])
+            with self.assertRaises(ValueError):
+                await self.act("single", dict(id=key, printer="a"))
+            await self.act("spool", dict(id="a", action="resume"))
+            send.side_effect = app.HomeAssistantError("interrupted")
+            await self.hub.run("a", None)
+            self.assertEqual(self.hub.db["jobs"][0]["status"], "review")
+            self.assertTrue(self.hub.db["printers"]["a"]["paused"])
+
+    async def test_restart_unknown_delivery(self):
+        self.hub.entries = lambda: {"a": None}
+        self.hub.kick = Mock()
+        await self.act("enqueue", dict(text="abc"))
+        self.hub.db["jobs"][0]["status"] = "sending"
+        await self.hub.commit(self.hub.db)
+        await self.hub.load()
+        self.assertEqual(self.hub.db["jobs"][0]["status"], "review")
+        self.assertTrue(self.hub.db["printers"]["a"]["paused"])
+
+    async def test_switch_route(self):
+        self.hub.entries = lambda: {"a": None}
+        self.hub.kick = Mock()
+        settings = dict(id="a", remaining=0, total=0, roll="default", route="proxy:abc")
+        with patch.object(hub, "options", return_value={"proxy:abc": "Proxy · C3"}):
+            await self.act("device_settings", settings)
+            self.assertTrue(self.hub.db["printers"]["a"]["paused"])
+            with self.assertRaises(ValueError):
+                await self.act("device_settings", dict(settings, route="proxy:fake"))
+            with self.assertRaises(ValueError):
+                await self.hub.act(
+                    "spool", dict(id="a", action="resume"), "u", "A", False
+                )
+
+    async def test_migration_pauses_old_backlog_once(self):
+        self.hub.entries = lambda: {"a": None}
+        self.hub.kick = Mock()
+        await self.act("enqueue", dict(text="abc"))
+        self.hub.db.pop("spool_version")
+        await self.hub.commit(self.hub.db)
+        await self.hub.load()
+        self.assertTrue(self.hub.db["printers"]["a"]["paused"])
+        await self.act("spool", dict(id="a", action="resume"))
+        await self.hub.load()
+        self.assertFalse(self.hub.db["printers"]["a"]["paused"])
+
+    async def test_wake_releases_delay(self):
+        self.hub.entries = lambda: {"a": None}
+        self.hub.kick = Mock()
+        self.hub.db.update(alerts=False, low=False)
+        self.hub.db["printers"] = {
+            "a": dict(auto=True, failures=3, retry_at=hub.now() + 120)
+        }
+        self.hub.signal = lambda e: dict(seen=False, age=90)
+        await self.hub.tick(None)
+        self.assertTrue(self.hub.db["printers"]["a"]["offline"])
+        self.hub.signal = lambda e: dict(seen=True, age=1)
+        await self.hub.tick(None)
+        self.assertEqual(self.hub.db["printers"]["a"]["retry_at"], 0)

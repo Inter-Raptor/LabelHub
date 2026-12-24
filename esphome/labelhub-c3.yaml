@@ -1,0 +1,31 @@
+# ESP32-C3 Super Mini, 4 Mo. Conserver les secrets dans ESPHome.
+esphome:
+  name: labelhub-c3
+  friendly_name: LabelHub C3
+
+esp32:
+  board: esp32-c3-devkitm-1
+  framework:
+    type: esp-idf
+
+logger:
+  level: INFO
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  power_save_mode: none
+
+api:
+  encryption:
+    key: !secret labelhub_api_key
+
+ota:
+  - platform: esphome
+    password: !secret labelhub_ota_password
+
+esp32_ble_tracker:
+
+bluetooth_proxy:
+  active: true
+  connection_slots: 1

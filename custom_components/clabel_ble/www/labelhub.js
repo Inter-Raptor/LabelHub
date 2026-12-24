@@ -232,7 +232,7 @@
     async init() {
       this.ready = true;
       this.shadowRoot.innerHTML =
-        '<link rel="stylesheet" href="/clabel_ble_assets/style.css?v=060"><div class="host">Ouverture de LabelHub…</div><dialog></dialog>';
+        '<link rel="stylesheet" href="/clabel_ble_assets/style.css?v=070"><div class="host">Ouverture de LabelHub…</div><dialog></dialog>';
       if (!this.bound) {
         this.bound = true;
         this.shadowRoot.addEventListener("click", (e) => {
@@ -1048,7 +1048,7 @@
             (
               j,
             ) => `<div class="item"><div><div class="between"><b>${esc(j.title)}</b><span class="pill ${j.error ? "warm" : ""}">${states[j.status]}</span></div><small>${date(j.at)} · ${esc(this.db.devices[j.printer]?.title)} ${j.due > now() ? " · prévu le " + date(j.due) : ""}</small><p>${esc(j.error)}</p><div class="row">
- ${btn("proof:" + j.id, "Aperçu", "", "chip")}${done ? btn("copy:" + j.id, "Réimprimer", "", "chip") : ["draft", "failed", "review"].includes(j.status) ? btn("retry:" + j.id, j.status === "draft" ? "Valider" : "Relancer", "", "chip") : ""}
+ ${btn("proof:" + j.id, "Aperçu", "", "chip")}${this.h.user.is_admin && this.db.printers[j.printer]?.paused && ["waiting", "failed"].includes(j.status) && j.due <= now() && j.expires > now() ? btn("single:" + j.id, "Imprimer seulement celle-ci", "printer-outline", "chip") : ""}${done ? btn("copy:" + j.id, "Réimprimer", "", "chip") : ["draft", "failed", "review"].includes(j.status) ? btn("retry:" + j.id, j.status === "draft" ? "Valider" : "Relancer", "", "chip") : ""}
  ${j.status !== "sending" ? btn((done ? "delete:" : "cancel:") + j.id, done ? "Effacer" : "Annuler", "", "chip") : ""}</div></div></div>`,
           )
           .join("") ||
@@ -1102,6 +1102,9 @@
         ${metric("Dernier envoi", c.last ? date(c.last) : "Aucun")}${metric("Envois via la file", c.count || 0)}
         ${metric("En attente", count("waiting", "draft"))}${metric("À vérifier", count("review", "failed"))}</div>
         ${c.total ? `<progress aria-label="Reste estimé" max="${+c.total}" value="${+c.remaining}"></progress>` : ""}
+        <div><b>${c.paused ? "File en pause" : count("waiting") && c.auto && !v.seen ? "En attente du signal Bluetooth" : count("waiting") && c.retry_at > now() ? "Nouvel essai à partir de " + date(c.retry_at) : v.busy ? "Envoi en cours" : "File active"}</b><small>${esc(c.route === "local" ? "Bluetooth local" : c.route?.startsWith("proxy:") ? "Proxy · " + (c.routeName || c.route.slice(6)) : "Connexion automatique")}</small></div>
+        ${this.h.user.is_admin ? `<div class="actions">${btn((c.paused ? "resume:" : "pause:") + k, c.paused ? "Reprendre la file" : "Mettre en pause", c.paused ? "play" : "pause")}${!c.paused && c.retry_at > now() && count("waiting") ? btn("now:" + k, "Réessayer maintenant", "refresh") : ""}${btn("configure:" + k, "Connexion", "cog-outline")}</div>` : ""}
+        ${c.paused ? "<small>Les demandes restent dans la file jusqu’à expiration. Vérifiez le papier avant de relancer. Les envois directs restent disponibles.</small>" : ""}
         <small>BLE local prioritaire · ${c.prefer ? "Oui" : "Non"} · Relance avant envoi · ${c.auto ? "Oui" : "Non"}</small>
         <small>Le compteur suit la file LabelHub. La sortie papier et le niveau de batterie ne sont pas mesurés.</small>
         </section>`;
@@ -1230,7 +1233,7 @@
  ${card("Imprimantes", this.printerInfo() + (admin ? map(d.devices, (k, v) => btn("configure:" + k, v.title, "cog-outline")) : ""))}
  ${card("Rouleaux", map(d.rolls, (k, r) => `<div class="item"><div>${esc(r.name)}<small>${r.width} × ${r.height} mm · ${esc(r.shape)}</small></div>${admin ? btn("rollEdit:" + k, "Modifier") : ""}</div>`) + (admin ? btn("rollEdit", "Nouveau format", "plus") : ""))}
  ${card("Cartes Lovelace", sel("card", "Carte", Object.fromEntries(Object.entries(catalog).map(([k, v]) => [k, v[1]])), "stock") + sel("cardFormat", "Format", formats, "normal") + sel("cardTheme", "Thème", themes, "marine") + sel("cardLook", "Finition", looks, "soft") + '<pre id="yaml" class="mono">type: custom:labelhub-stock\nformat: normal\ntheme: marine\nlook: soft</pre><small>Copiez ce YAML dans une carte manuelle ou recherchez LabelHub dans le sélecteur de cartes.</small>')}
- ${card("Sauvegarde", `<p class="hint">Utilisez les sauvegardes complètes Home Assistant pour conserver les données locales. L’export ci-dessous contient les fiches du stock.</p>${btn("export", "Exporter en JSON", "download")}<p><small>LabelHub · 0.6.0 bêta · impression CT221B</small></p>`)}
+ ${card("Sauvegarde", `<p class="hint">Utilisez les sauvegardes complètes Home Assistant pour conserver les données locales. L’export ci-dessous contient les fiches du stock.</p>${btn("export", "Exporter en JSON", "download")}<p><small>LabelHub · 0.7.0 bêta · impression CT221B</small></p>`)}
  </div></div>`
       );
     }
@@ -2301,11 +2304,47 @@
           modules: Object.keys(pages).filter((x) => f["mod" + x]),
         });
       }
+      if (a === "single") {
+        const job = d.jobs.find((j) => j.id === k);
+        if (
+          !this.busy &&
+          job &&
+          confirm(
+            "Envoyer seulement cette étiquette et laisser la file en pause ?",
+          )
+        )
+          return this.save("single", { id: k, printer: job.printer });
+        return;
+      }
+      if (["pause", "resume", "now"].includes(a)) {
+        if (
+          !this.busy &&
+          (a === "pause" ||
+            confirm(
+              "Toutes les étiquettes en attente pourront partir. Continuer ?",
+            ))
+        )
+          return this.save("spool", { id: k, action: a });
+        return;
+      }
       if (a === "configure") {
+        const routes = await this.api("routes");
         const c = d.printers[k] || {};
         return this.dialog(
           d.devices[k].title,
-          sel("rollKey", "Rouleau utilisé", names(d.rolls), c.roll) +
+          sel(
+            "route",
+            "Connexion Bluetooth",
+            {
+              ...routes,
+              ...(c.route && !routes[c.route]
+                ? { [c.route]: "Indisponible · " + c.route }
+                : {}),
+            },
+            c.route || "auto",
+          ) +
+            "<small>Changer de connexion suspend la file. Les relais ESPHome actifs apparaissent ici. Le réglage BlueZ concerne le Bluetooth local.</small>" +
+            sel("rollKey", "Rouleau utilisé", names(d.rolls), c.roll) +
             check("prefer", "Privilégier le BLE local (BlueZ)", c.prefer) +
             check(
               "auto",

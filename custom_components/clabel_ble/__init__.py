@@ -15,6 +15,7 @@ from homeassistant.helpers import config_validation as cv
 
 from .bearer import prefer_le
 from .protocol import encode, transmit
+from .routes import find_path, pinned_client
 
 DOMAIN = "clabel_ble"
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -44,7 +45,7 @@ async def async_setup(hass, config):
                 "Sélectionnez une imprimante CLABEL configurée et chargée."
             )
         await async_print(
-            hass, entries[0], call.data["text"], call.data.get("prefer_ble", False)
+            hass, entries[0], call.data["text"], call.data.get("prefer_ble")
         )
 
     hass.services.async_register(
@@ -74,7 +75,7 @@ async def async_unload_entry(hass, entry):
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 
-async def async_print(hass, entry, text, prefer_ble=False):
+async def async_print(hass, entry, text, prefer_ble=None):
     try:
         job = encode(text)
     except ValueError as exc:
@@ -84,31 +85,51 @@ async def async_print(hass, entry, text, prefer_ble=False):
 
 async def send_bytes(hass, entry, job, prefer_ble):
     if entry.runtime_data.locked():
-        raise HomeAssistantError("Impression déjà en cours.")
+        raise NotSent("Impression déjà en cours.")
     async with entry.runtime_data:
         address = entry.unique_id
+        hub = hass.data.get(DOMAIN)
+        cfg = hub.db["printers"].get(entry.entry_id, {}) if hub else {}
+        route = cfg.get("route", "auto")
+        if prefer_ble is None:
+            prefer_ble = cfg.get("prefer", False)
         device = None
         for i in range(9):
-            device = bluetooth.async_ble_device_from_address(
-                hass, address, connectable=True
-            )
+            if route == "auto":
+                device = bluetooth.async_ble_device_from_address(
+                    hass, address, connectable=True
+                )
+            else:
+                path = find_path(hass, address, route)
+                device = path.ble_device if path else None
             if device is not None:
                 break
             if i < 8:
                 await asyncio.sleep(1)
         if device is None:
             raise NotSent(
-                "CT221B non détectée après 8 s. Vérifiez la portée et la veille."
+                "CT221B non détectée sur la connexion choisie après 8 s. Vérifiez la portée et la veille."
             )
-        async with prefer_le(device, address, prefer_ble):
-            await _send(hass, entry, address, device, job)
+        details = getattr(device, "details", None)
+        remote = route.startswith("proxy:") or (
+            isinstance(details, dict) and bool(details.get("source"))
+        )
+        entered = False
+        try:
+            async with prefer_le(device, address, prefer_ble and not remote):
+                entered = True
+                await _send(hass, entry, address, device, job, route)
+        except HomeAssistantError as exc:
+            if not entered:
+                raise NotSent(str(exc)) from exc
+            raise
 
 
-async def _send(hass, entry, address, device, job):
+async def _send(hass, entry, address, device, job, route="auto"):
     try:
         async with asyncio.timeout(50):
             client = await establish_connection(
-                BleakClient,
+                BleakClient if route == "auto" else pinned_client(route, address),
                 device,
                 entry.title,
                 max_attempts=3,
@@ -120,22 +141,24 @@ async def _send(hass, entry, address, device, job):
             detail += f" — {exc}"
         info = bluetooth.async_last_service_info(hass, address, connectable=True)
         signal = "Aucune annonce connectable en mémoire."
-        if info is not None:
+        if route != "auto":
+            signal = "Connexion sélectionnée : " + route
+        elif info is not None:
             age = max(0, int(monotonic() - info.time))
             signal = f"Dernière annonce reçue il y a {age} s, {info.rssi} dBm."
         _LOGGER.warning(
-            "CLABEL 0.6.0 • connexion • %s • %s", detail, signal, exc_info=True
+            "CLABEL 0.7.0 • connexion • %s • %s", detail, signal, exc_info=True
         )
         raise NotSent(
-            f"CLABEL 0.6.0 • Connexion impossible ({detail}). {signal} Aucun envoi."
+            f"CLABEL 0.7.0 • Connexion impossible ({detail}). {signal} Aucun envoi."
         ) from exc
     try:
         async with asyncio.timeout(max(15, len(job) / 120 + 10)):
             await transmit(client, job)
     except Exception as exc:
-        _LOGGER.warning("CLABEL 0.6.0 • transfert interrompu", exc_info=True)
+        _LOGGER.warning("CLABEL 0.7.0 • transfert interrompu", exc_info=True)
         raise HomeAssistantError(
-            f"CLABEL 0.6.0 • Transfert interrompu ({type(exc).__name__} {exc}). "
+            f"CLABEL 0.7.0 • Transfert interrompu ({type(exc).__name__} {exc}). "
             "Vérifiez le papier avant de réessayer."
         ) from exc
     finally:
